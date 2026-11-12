@@ -5,16 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Tempo Reader</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=10">
-<link rel="icon" href="icon-192.png?v=10">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Tempo">
 <meta name="theme-color" content="#000000">
 <script src="jszip.min.js"></script>
-<script src="config.js"></script>
-<script src="supabase.js"></script>
 <style>
   :root {
     --bg: #0f1115;
@@ -517,6 +515,13 @@
   .set-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
   .set-row input[type="color"]::-webkit-color-swatch { border: 1px solid var(--border); border-radius: 50%; }
   .set-row input[type="color"]::-moz-color-swatch { border: 1px solid var(--border); border-radius: 50%; }
+
+  /* book view is a full-screen page: no border, header clear of the status bar */
+  #bookViewOverlay .sheet.tall { height: 100%; max-height: none; max-width: none; }
+  #bookViewOverlay .sheet.tall > * { width: 100%; max-width: 680px; margin-left: auto; margin-right: auto; }
+  #bookViewOverlay .sel-bar { width: auto; max-width: 656px; }
+  /* on phone-width screens, pop-up panels span edge to edge: drop the side borders that traced the screen edges */
+  @media (max-width: 640px) { .sheet { border-left: 0; border-right: 0; border-bottom: 0; } }
 </style>
 </head>
 <body>
@@ -688,7 +693,7 @@
     </div>
   </div>
 
-  <div class="overlay" id="bookViewOverlay">
+  <div class="overlay full" id="bookViewOverlay">
     <div class="sheet tall">
       <h2>Book view <span class="close" data-close="bookViewOverlay">Done</span></h2>
       <div class="bv-hint">Tap a word to resume speed reading from there. Press and hold to highlight a passage.</div>
