@@ -1,6 +1,6 @@
 // Tempo Reader service worker — keeps the app working offline.
 // Bump VERSION whenever you upload a new index.html so phones pick it up.
-const VERSION = 'v38-paper';
+const VERSION = 'v40-paper';
 const SHELL = [
   './', 'index.html', 'words.js', 'jszip.min.js', 'supabase.js', 'config.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',

@@ -913,6 +913,18 @@
   body.no-ticks .center-mark { opacity: 0 !important; }
   .stage.blinking .center-mark { opacity: 0 !important; }
   [data-theme="dark"] .center-mark { opacity: .75; }
+
+  /* v39: the paused text is a small window onto the page: it sits clear of the controls and fades out */
+  .pause-panel { top: 0; bottom: auto; padding: 0 28px; }
+  .pause-panel::before { display: block; width: 36px; height: 4px; border-radius: 2px; margin: 0 auto 6px; background: var(--border); }
+  .pp-head { position: relative; height: 0; margin: 0; }
+  .pp-head .pp-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }   /* kept for screen readers only */
+  .pp-head .pp-mark { position: absolute; right: -6px; top: -32px; height: 32px; }
+  .pp-text { margin-top: 4px; }
+  .pp-text { font-size: 16.5px; line-height: 1.55;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 2.4em), transparent 100%);
+            mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 2.4em), transparent 100%); }
+  @media (max-height: 720px) { .pp-text { height: auto; } }
 </style>
 </head>
 <body>
@@ -970,7 +982,7 @@
   </div>
 
   <div class="pause-panel" id="pausePanel">
-    <div class="pp-head"><span class="pp-label">Paused · drag to highlight</span><button type="button" class="pp-mark" id="ppMark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg><span>Highlight sentence</span></button></div>
+    <div class="pp-head"><span class="pp-label">Paused · hold to highlight</span><button type="button" class="pp-mark" id="ppMark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg><span>Highlight sentence</span></button></div>
     <div class="pp-text" id="ppText"></div>
   </div>
 
@@ -2917,7 +2929,11 @@
   // the paused sentence floats just above the controls, so the word itself stays put in the middle of the screen
   (function () {
     const bottom = document.querySelector('.bottom');
-    const setH = () => document.documentElement.style.setProperty('--bottom-h', Math.max(0, window.innerHeight - bottom.getBoundingClientRect().top) + 'px');
+    const setH = () => {
+      const top = bottom.getBoundingClientRect().top;
+      document.documentElement.style.setProperty('--bottom-h', Math.max(0, window.innerHeight - top) + 'px');
+      if (typeof fitPause === 'function') fitPause();
+    };
     setH();
     if (window.ResizeObserver) new ResizeObserver(setH).observe(bottom);
     window.addEventListener('resize', setH);
@@ -3162,7 +3178,7 @@
   }
   function maybeTempoTip() {
     if (playing || !currentBookId || !words.length || document.querySelector('.overlay.show')) return;
-    tipOnce('rsvp_tip_tempo3', '<b>Paused.</b> Drag across words to <b>highlight</b> them (hold one word for just that word). ' +
+    tipOnce('rsvp_tip_tempo4', '<b>Paused.</b> Hold a word, then drag to <b>highlight</b>. ' +
       'Tap a word to move your place there. <b>Swipe up</b> on the text to open Page view. The <b>light bulb</b> opens Ask.');
   }
   els.bookViewBtn.addEventListener('click', () => setTimeout(() => {
@@ -3213,11 +3229,13 @@
     if (!box || !document.body.classList.contains('paused-ui')) return;
     const mark = document.querySelector('.center-mark').getBoundingClientRect(), row = els.row.getBoundingClientRect();
     const wordBottom = Math.max(mark.height ? mark.bottom : 0, row.bottom);
-    const panelBottom = panel.getBoundingClientRect().bottom;
-    const chrome = panel.offsetHeight - box.offsetHeight;             // label row + padding
-    const lh = parseFloat(getComputedStyle(box).lineHeight) || 28.8;
-    const lines = Math.max(2, Math.min(5, Math.floor((panelBottom - chrome - wordBottom - 12) / lh)));
+    // measure against the controls' real top edge (not window height, which iOS home-screen apps can misreport)
+    const panelBottom = document.querySelector('.bottom').getBoundingClientRect().top - 6;
+    const chrome = panel.offsetHeight - box.offsetHeight;             // label row
+    const lh = parseFloat(getComputedStyle(box).lineHeight) || 25.6;
+    const lines = Math.max(2, Math.min(4, Math.floor((panelBottom - chrome - wordBottom - 28) / lh)));
     box.style.height = (lines * lh) + 'px';
+    panel.style.top = Math.round(panelBottom - panel.offsetHeight) + 'px';
   }
   window.addEventListener('resize', () => setTimeout(fitPause, 120));
   function paintTsel() {
