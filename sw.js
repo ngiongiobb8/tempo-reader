@@ -1,8 +1,8 @@
 // Tempo Reader service worker — keeps the app working offline.
 // Bump VERSION whenever you upload a new index.html so phones pick it up.
-const VERSION = 'v31-paper';
+const VERSION = 'v32-paper';
 const SHELL = [
-  './', 'index.html', 'jszip.min.js', 'supabase.js', 'config.js', 'manifest.webmanifest',
+  './', 'index.html', 'words.js', 'jszip.min.js', 'supabase.js', 'config.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'fonts/newsreader-400.woff2', 'fonts/newsreader-500.woff2', 'fonts/newsreader-400-italic.woff2', 'fonts/newsreader-500-italic.woff2',
   'fonts/inter-400.woff2', 'fonts/inter-500.woff2', 'fonts/inter-600.woff2'
