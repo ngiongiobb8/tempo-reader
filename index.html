@@ -899,6 +899,12 @@
   .chat-input button { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--text); color: var(--bg); display: flex; align-items: center; justify-content: center; }
   @keyframes noteflash { 0% { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); } 100% { background: var(--bg); } }
   .hl-card textarea.flash { animation: noteflash 1.2s ease-out; }
+  :root { --sel-bg: color-mix(in srgb, var(--accent) 20%, transparent); --hl-bg: color-mix(in srgb, var(--accent) 11%, transparent); }
+  [data-theme="dark"] { --sel-bg: color-mix(in srgb, var(--accent) 42%, transparent); --hl-bg: color-mix(in srgb, var(--accent) 24%, transparent); }
+  .bv-word.sel, .bv-sp.sel, .pp-text .w.sel, .pp-text .sp.sel { background: var(--sel-bg); box-shadow: 0 2px 0 var(--accent); }
+  .bv-word.bmr, .bv-sp.bmr, .pp-text .w.hlx, .pp-text .sp.hlx { background: var(--hl-bg); }
+  .pv-line .bl-ch + .bl-ch:not(:empty)::before { content: "· "; }
+  .scrub-label.peek { display: none !important; }
 </style>
 </head>
 <body>
@@ -1132,7 +1138,7 @@
         <div class="mode-switch" role="group" aria-label="Reading mode"><button type="button" id="pvTempoBtn" aria-pressed="false"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v4"/><path d="M12 16v4"/><path d="M5 12h14"/></svg><span>Tempo</span></button><button type="button" id="pvPageBtn" class="on" aria-pressed="true"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg><span>Page</span></button></div>
         <div class="top-right"><button class="icon-btn ask-btn" id="pvAskBtn" title="Ask about words" aria-label="Ask about words" aria-pressed="false"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.1 14c.2-1 .7-1.7 1.4-2.5A5.5 5.5 0 1 0 7.5 11.5c.7.8 1.2 1.5 1.4 2.5"/></svg></button><button class="icon-btn" id="pvContentsBtn" aria-label="Contents, highlights and search"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg></button></div>
       </div>
-      <div class="book-line pv-line"><span class="bl-title" id="pvTitle"></span><span class="bl-ch" id="pvChap"></span></div>
+      <div class="book-line pv-line"><span class="bl-title" id="pvTitle"></span><span class="bl-ch" id="pvChap"></span><span class="bl-ch" id="pvPage"></span></div>
       <div class="book-content" id="bookViewContent"></div>
       <div class="scrub" id="scrub" aria-label="Scrub through the book" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div class="scrub-line"></div><div class="scrub-marks" id="scrubMarks"></div><div class="scrub-thumb" id="scrubThumb"></div>
@@ -3456,13 +3462,10 @@
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0; scrubThumb();
+        const wi = wordAtPageTop();
+        if (wi !== null) document.getElementById('pvPage').textContent = 'p. ' + pageOf(wi).toLocaleString();
         if (scrubState.active || !pvScrolled) return;
-        const lab = document.getElementById('scrubLabel'), wi = wordAtPageTop(), t = document.getElementById('scrubThumb');
-        if (wi === null) return;
-        lab.innerHTML = '<span>Page ' + pageOf(wi).toLocaleString() + '</span>';
-        lab.classList.add('show', 'peek');
-        lab.style.top = Math.max(16, parseFloat(t.style.top || 0) + t.offsetHeight / 2) + 'px';
-        clearTimeout(peekT); peekT = setTimeout(() => { lab.classList.remove('show', 'peek'); updateReturn(); scrubRender(); }, 900);
+        clearTimeout(peekT); peekT = setTimeout(() => { updateReturn(); scrubRender(); }, 900);
       });
     }, { passive: true });
     // "Back to page N": one tap returns to where you were before you jumped
@@ -3481,7 +3484,7 @@
       document.getElementById('scrubReturn').classList.remove('show');
     });
     window.addEventListener('resize', () => { if (pageOpen()) setTimeout(scrubRender, 100); });
-    els.bookViewBtn.addEventListener('click', () => { scrubState.home = words.length ? currentWord() : null; document.getElementById('scrubReturn').classList.remove('show'); setTimeout(scrubRender, 80); });
+    els.bookViewBtn.addEventListener('click', () => { scrubState.home = words.length ? currentWord() : null; document.getElementById('pvPage').textContent = words.length ? 'p. ' + pageOf(currentWord()).toLocaleString() : ''; document.getElementById('scrubReturn').classList.remove('show'); setTimeout(scrubRender, 80); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (pageOpen()) scrubRender(); });
   })();
 
