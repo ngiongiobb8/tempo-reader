@@ -727,7 +727,7 @@
     display: none; gap: 12px; align-items: flex-start; padding: 14px 14px 14px 16px; border-radius: 16px; background: var(--panel); color: var(--text);
     border: 1px solid var(--border); box-shadow: 0 14px 36px rgba(0,0,0,.18); }
   .tip.show { display: flex; animation: fadeUp .25s ease; }
-  .tip.page { z-index: 46; }
+  .tip.page { z-index: 46; left: 48px; }
   @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   .tip-t { flex: 1; font-size: 14px; line-height: 1.5; }
   .tip-t b { font-weight: 600; }
@@ -789,21 +789,63 @@
   #bookViewOverlay .sheet.tall > .sel-bar { z-index: 5; }
   /* long books: the browser only lays out the paragraphs near the screen, so Page view opens fast */
   .book-content p { content-visibility: auto; contain-intrinsic-size: auto 9em; }
+
+  /* v28: no bottom buttons; selecting highlights, the light bulb asks */
+  .actbar, .actbar.show { display: none !important; }
+  body.tsel .transport { display: flex; }
+  .mode-switch button { padding: 0 12px; }
+  @media (max-width: 379px) { .mode-switch button .ic { display: none; } .mode-switch button { padding: 0 11px; } }
+  .ask-btn[aria-pressed="true"] { background: var(--accent); color: #fff; opacity: 1; }
+  .ask-hint { position: fixed; left: 50%; transform: translateX(-50%); top: calc(96px + env(safe-area-inset-top, 0px)); z-index: 47; display: none;
+    align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--accent); color: #fff;
+    font: 500 14px var(--sans); box-shadow: 0 10px 28px rgba(0,0,0,.2); white-space: nowrap; }
+  .ask-hint.show { display: flex; animation: fadeUp .2s ease; }
+  .ask-hint button { border: 0; border-radius: 9px; background: rgba(255,255,255,.2); color: #fff; font: 600 13px var(--sans); height: 32px; padding: 0 12px; }
+  body.askmode .pp-label { color: var(--accent); }
+  body.askmode #ppText .w:hover, body.askmode .bv-word:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .hl-chip { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--bottom-h, 150px) + 10px); z-index: 47; display: none;
+    align-items: center; gap: 4px; padding: 6px 6px 6px 16px; border-radius: 14px; background: var(--text); color: var(--bg);
+    font: 500 14px var(--sans); box-shadow: 0 10px 28px rgba(0,0,0,.22); white-space: nowrap; }
+  .hl-chip.inpage { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .hl-chip.show { display: flex; animation: fadeUp .2s ease; }
+  .hl-chip span { margin-right: 6px; }
+  .hl-chip button { border: 0; border-radius: 9px; background: none; color: inherit; font: 600 14px var(--sans); height: 36px; padding: 0 10px; }
+  .hl-chip button:first-of-type { background: color-mix(in srgb, var(--bg) 18%, transparent); }
+  .pp-text .w.hlx, .pp-text .sp.hlx { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  #bookViewOverlay .sheet.tall::after { height: calc(40px + env(safe-area-inset-bottom, 0px)); }
+  body.askmode .toast-wrap { top: calc(146px + env(safe-area-inset-top, 0px)); }
+  .wpm-quick { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: inherit; font: inherit; padding: 6px 8px; margin: -6px -8px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+  .wpm-quick:active, .wpm-quick[aria-expanded="true"] { background: var(--panel2); color: var(--text); }
+  .bottom { position: relative; }
+  .wpm-pop { position: absolute; left: 50%; bottom: calc(100% - 2px); transform: translateX(-50%); width: min(320px, calc(100vw - 40px)); z-index: 20;
+    display: none; padding: 14px 16px 16px; border-radius: 18px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 16px 40px rgba(0,0,0,.18); }
+  .wpm-pop.show { display: block; animation: fadeUp .18s ease; }
+  .wp-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .wp-btn { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--border); background: var(--bg); color: var(--text); display: flex; align-items: center; justify-content: center; touch-action: manipulation; }
+  .wp-btn:active { background: var(--panel2); }
+  .wp-val { text-align: center; }
+  .wp-val span { display: block; font: 500 34px/1 var(--serif); font-variant-numeric: tabular-nums; }
+  .wp-val small { font-size: 11.5px; color: var(--muted); }
+  #wpmPopRange { display: block; width: 100%; }
 </style>
 </head>
 <body>
 
   <div class="toast-wrap" id="toastWrap"></div>
+  <div class="ask-hint" id="askHint" role="status"><span>Select the words you want explained</span><button type="button" id="askHintCancel">Cancel</button></div>
+  <div class="hl-chip" id="hlChip" role="status"><span>Highlighted</span><button type="button" id="hlChipNote">Add note</button><button type="button" id="hlChipUndo">Undo</button></div>
   <div class="tip" id="tipCard" role="dialog" aria-label="Tip"><div class="tip-t" id="tipText"></div><button type="button" id="tipOk">Got it</button></div>
 
   <div class="topbar">
     <div class="top-left">
       <button class="icon-btn" id="libraryBtn" title="Library" aria-label="Library"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M8 7v13"/><path d="M12 5v15"/><path d="m16 6 4 14"/></svg></button>
+      <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H4"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button>
     </div>
     <div class="mode-switch" role="group" aria-label="Reading mode"><button type="button" id="tempoModeBtn" class="on" aria-pressed="true"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v4"/><path d="M12 16v4"/><path d="M5 12h14"/></svg><span>Tempo</span></button><button type="button" id="bookViewBtn" aria-pressed="false"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg><span>Page</span></button></div>
     <div class="top-right">
+      <button class="icon-btn ask-btn" id="askModeBtn" title="Ask about words" aria-label="Ask about words" aria-pressed="false"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.1 14c.2-1 .7-1.7 1.4-2.5A5.5 5.5 0 1 0 7.5 11.5c.7.8 1.2 1.5 1.4 2.5"/></svg></button>
       <button class="icon-btn" id="chaptersBtn" title="Contents" aria-label="Contents, highlights and search"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg></button>
-      <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H4"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button>
+      
       <button id="bmBtn" hidden></button>
     </div>
   </div>
@@ -827,15 +869,19 @@
   </div>
 
   <div class="pause-panel" id="pausePanel">
-    <div class="pp-head"><span class="pp-label">Paused · tap to select</span><button type="button" class="pp-mark" id="ppMark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg><span>Highlight sentence</span></button></div>
+    <div class="pp-head"><span class="pp-label">Paused · drag to highlight</span><button type="button" class="pp-mark" id="ppMark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg><span>Highlight sentence</span></button></div>
     <div class="pp-text" id="ppText"></div>
   </div>
 
   <div class="bottom">
+    <div class="wpm-pop" id="wpmPop" role="dialog" aria-label="Reading speed">
+      <div class="wp-row"><button type="button" class="wp-btn" data-d="-1" aria-label="Slower"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><div class="wp-val"><span id="wpmPopVal">250</span><small>words per minute</small></div><button type="button" class="wp-btn" data-d="1" aria-label="Faster"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div>
+      <input type="range" id="wpmPopRange" min="100" max="900" step="10" value="250" aria-label="Reading speed">
+    </div>
     <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
     <div class="stats">
       <span id="wordCount">0 / 0</span>
-      <span id="wpmBadge">350 wpm</span>
+      <button type="button" class="wpm-quick" id="wpmQuick" aria-label="Change speed" aria-expanded="false"><span id="wpmBadge">350 wpm</span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <span id="timeLeft">--:--</span>
     </div>
     <div class="transport">
@@ -993,9 +1039,9 @@
   <div class="overlay full" id="bookViewOverlay">
     <div class="sheet tall">
       <div class="pv-head">
-        <div class="top-left"><button class="icon-btn" id="pvLibBtn" aria-label="Library"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M8 7v13"/><path d="M12 5v15"/><path d="m16 6 4 14"/></svg></button></div>
+        <div class="top-left"><button class="icon-btn" id="pvLibBtn" aria-label="Library"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M8 7v13"/><path d="M12 5v15"/><path d="m16 6 4 14"/></svg></button><button class="icon-btn" id="pvSettingsBtn" aria-label="Settings"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H4"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button></div>
         <div class="mode-switch" role="group" aria-label="Reading mode"><button type="button" id="pvTempoBtn" aria-pressed="false"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v4"/><path d="M12 16v4"/><path d="M5 12h14"/></svg><span>Tempo</span></button><button type="button" id="pvPageBtn" class="on" aria-pressed="true"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg><span>Page</span></button></div>
-        <div class="top-right"><button class="icon-btn" id="pvContentsBtn" aria-label="Contents, highlights and search"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg></button><button class="icon-btn" id="pvSettingsBtn" aria-label="Settings"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H4"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button></div>
+        <div class="top-right"><button class="icon-btn ask-btn" id="pvAskBtn" title="Ask about words" aria-label="Ask about words" aria-pressed="false"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.1 14c.2-1 .7-1.7 1.4-2.5A5.5 5.5 0 1 0 7.5 11.5c.7.8 1.2 1.5 1.4 2.5"/></svg></button><button class="icon-btn" id="pvContentsBtn" aria-label="Contents, highlights and search"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg></button></div>
       </div>
       <div class="book-line pv-line"><span class="bl-title" id="pvTitle"></span><span class="bl-ch" id="pvChap"></span></div>
       <div class="book-content" id="bookViewContent"></div>
@@ -1951,7 +1997,7 @@
     stageEl.addEventListener('pointercancel', cancel);
     stageEl.addEventListener('pointermove', e => { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 12) cancel(); });
     stageEl.addEventListener('contextmenu', e => e.preventDefault());
-    stageEl.addEventListener('click', () => { if (held) { held = false; return; } if (!playing && tsel) { tBar.reset(); clearTsel(); return; } playing ? stop() : play(); });
+    stageEl.addEventListener('click', () => { if (held) { held = false; return; } if (!playing && tsel) { clearTsel(); return; } if (askMode) Sel.setAsk(false); playing ? stop() : play(); });
   })();
 
   let lastSave = 0;
@@ -2590,57 +2636,59 @@
     markBookView();
   }
   (function () {
-    let t = null, held = false, sx = 0, sy = 0;
-    els.bookViewContent.addEventListener('pointerdown', e => {
-      const span = e.target.closest('.bv-word'); if (!span || (sel && sel.a !== sel.b)) return;
-      held = false; sx = e.clientX; sy = e.clientY; clearTimeout(t);
-      t = setTimeout(() => {
+    const C = els.bookViewContent;
+    let t = null, held = false, sx = 0, sy = 0, moved = false, mouseDrag = false, prePending = null, swallowClick = false;
+    C.addEventListener('pointerdown', e => {
+      const span = e.target.closest('.bv-word'); if (!span) return;
+      const wi = parseInt(span.dataset.wi, 10);
+      sx = e.clientX; sy = e.clientY; moved = false; held = false; clearTimeout(t);
+      if (e.pointerType === 'mouse') {                                  // desktop: press and drag right away
+        if (e.button !== 0) return;
+        e.preventDefault();
+        prePending = sel ? Object.assign({}, sel) : null;
+        sel = { a: wi, b: wi }; selDragging = true; mouseDrag = true; paintSel();
+        return;
+      }
+      t = setTimeout(() => {                                            // touch: hold, then drag
         held = true;
-        if (span.dataset.bm && !sel) { openNote(span.dataset.bm); return; }   // holding an existing bookmark opens its note
-        const wi = parseInt(span.dataset.wi, 10);
-        if (sel && sel.a === sel.b) sel.b = wi; else sel = { a: wi, b: wi };
+        sel = sel && sel.a === sel.b ? { a: sel.a, b: wi } : { a: wi, b: wi };
         selDragging = true; paintSel();
         if (navigator.vibrate) navigator.vibrate(10);
-      }, 500);
+      }, 450);
     });
-    const up = () => { clearTimeout(t); selDragging = false; };
-    els.bookViewContent.addEventListener('pointerup', up);
-    els.bookViewContent.addEventListener('pointercancel', up);
-    els.bookViewContent.addEventListener('pointermove', e => {
-      if (selDragging) { extendTo(e.clientX, e.clientY); return; }
+    C.addEventListener('pointermove', e => {
+      if (selDragging) { const b0 = sel && sel.b; extendTo(e.clientX, e.clientY); if (sel && sel.b !== b0) moved = true; return; }
       if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 10) clearTimeout(t);
     });
-    // on iPhone: once a selection has started, a drag extends it instead of scrolling
-    els.bookViewContent.addEventListener('touchmove', e => {
+    const up = () => {
+      clearTimeout(t);
+      if (!selDragging) return;
+      selDragging = false;
+      if (mouseDrag) {
+        mouseDrag = false;
+        if (moved) { swallowClick = true; Sel.complete(sel.a, sel.b); }
+        else { sel = prePending; paintSel(); }                        // a plain click: handled as a tap below
+        return;
+      }
+      if (held) { swallowClick = true; Sel.complete(sel.a, sel.b); }   // touch: let go after holding / dragging
+    };
+    C.addEventListener('pointerup', up);
+    C.addEventListener('pointercancel', () => { clearTimeout(t); selDragging = false; mouseDrag = false; });
+    C.addEventListener('touchmove', e => {
       if (!selDragging) return;
       e.preventDefault();
       const tc = e.touches[0]; extendTo(tc.clientX, tc.clientY);
     }, { passive: false });
-    els.bookViewContent.addEventListener('touchend', () => { selDragging = false; });
-    els.bookViewContent.addEventListener('contextmenu', e => e.preventDefault());
-    els.bookViewContent.addEventListener('click', e => {
-      e.stopImmediatePropagation();                                     // taps never jump away; the Tempo switch does that
-      if (held) { held = false; return; }
+    C.addEventListener('touchend', () => { if (selDragging) up(); });
+    C.addEventListener('contextmenu', e => e.preventDefault());
+    C.addEventListener('click', e => {
+      e.stopImmediatePropagation();
+      if (swallowClick || held) { swallowClick = false; held = false; return; }
       const w = e.target.closest('.bv-word');
-      pBar.reset();
       if (!w) { if (sel) endSel(); return; }
-      const wi = parseInt(w.dataset.wi, 10);
-      if (!sel) sel = { a: wi, b: wi };                                 // first tap selects a word
-      else if (sel.a === sel.b && wi === sel.a) { endSel(); return; }   // tap it again to clear
-      else if (sel.a === sel.b) sel.b = wi;                             // second tap sets the end
-      else sel = { a: wi, b: wi };                                      // tap elsewhere starts over
-      paintSel();
+      Sel.tap(parseInt(w.dataset.wi, 10), w.dataset.bm, 'page');
     }, true);
   })();
-  els.bookViewContent.addEventListener('click', (e) => {
-    const span = e.target.closest('.bv-word');
-    if (!span) return;
-    stop();
-    jumpToWord(parseInt(span.dataset.wi, 10)); canRewind = false;
-    saveBookmark();
-    lsSet('rsvp_mode', 'tempo');
-    els.bookViewOverlay.classList.remove('show');
-  });
 
 
   // ======================= TEMPO ⇄ PAGE, PAUSED SELECTION, ASK =======================
@@ -2673,14 +2721,11 @@
     }
     if (toTempo) lsSet('rsvp_mode', 'tempo');
     if (typeof sel !== 'undefined' && sel) endSel();
+    Sel.hideChip(); if (askMode) Sel.setAsk(false);
     els.bookViewOverlay.classList.remove('show');
   }
-  els.bookViewBtn.addEventListener('click', () => { if (words.length) { lsSet('rsvp_mode', 'page'); pvScrolled = false; paintSel(); } });
-  document.getElementById('selBar').addEventListener('click', e => {
-    if (!document.getElementById('selBar').classList.contains('idle')) return;
-    e.stopImmediatePropagation();
-    toast('Tap a word in the text first, then tap another to extend');
-  }, true);
+  els.bookViewBtn.addEventListener('click', () => { if (words.length) { lsSet('rsvp_mode', 'page'); pvScrolled = false; Sel.hideChip(); if (tsel) clearTsel(); } });
+
   ['touchmove', 'wheel'].forEach(ev => els.bookViewContent.addEventListener(ev, () => { pvScrolled = true; }, { passive: true }));
   // reading in Page view moves your place: a moment after you stop scrolling, the top line becomes "where you left off"
   let pvSaveT = null;
@@ -2703,28 +2748,90 @@
     window.addEventListener('resize', setH);
   })();
 
-  // ---- selection bar: Highlight on the left (turns into "Add note" right after), Ask on its own on the right ----
-  function makeBar(barId, hlId, askId, getRange, clear) {
-    const bar = document.getElementById(barId), hl = document.getElementById(hlId);
-    let savedId = null, t = null;
-    function reset() { savedId = null; clearTimeout(t); bar.classList.remove('saved'); }
-    hl.addEventListener('click', () => {
-      if (savedId) { const id = savedId; reset(); clear(); openNote(id); return; }
-      const r = getRange(); if (!r) return;
-      const bm = addPassageBookmark(r[0], r[1], { quiet: true });
+  // ---- selecting = highlighting. Ask mode (light bulb) turns the next selection into a question instead ----
+  var askMode = false;
+  var Sel = (function () {
+    const chip = document.getElementById('hlChip'), hint = document.getElementById('askHint');
+    let chipBm = null, chipT = null;
+    function hideChip() { chip.classList.remove('show'); chipBm = null; clearTimeout(chipT); }
+    function showChip(bm) {
+      chipBm = bm; chip.classList.toggle('inpage', pageOpen()); chip.classList.add('show');
+      clearTimeout(chipT); chipT = setTimeout(hideChip, 5000);
+    }
+    function clearAll() { if (sel) endSel(); if (tsel) clearTsel(); }
+    function setAsk(on) {
+      if (on && (!currentBookId || !words.length)) { toast('Open a book first'); return; }
+      askMode = on;
+      document.body.classList.toggle('askmode', on);
+      document.querySelectorAll('.ask-btn').forEach(b => b.setAttribute('aria-pressed', on ? 'true' : 'false'));
+      hint.classList.toggle('inpage', pageOpen());
+      hint.classList.toggle('show', on);
+      clearAll(); hideChip();
+      if (on && playing) stop();
+    }
+    function complete(a, b) {
+      if (a > b) [a, b] = [b, a];
+      clearAll();
+      if (askMode) { setAsk(false); Ask.open(a, b); return; }
+      const bm = addPassageBookmark(a, b, { quiet: true });
       if (!bm) return;
-      savedId = bm.id; bar.classList.add('saved');
       if (navigator.vibrate) navigator.vibrate(8);
-      t = setTimeout(() => { reset(); clear(); }, 4000);
+      if (!pageOpen()) renderPause();
+      showChip(bm);
+    }
+    // a tap: in Ask mode one word is enough; otherwise first tap marks the start, the next tap the end
+    function tap(wi, bmId, where) {
+      const cur = where === 'page' ? sel : tsel;
+      if (askMode) { if (cur && cur.a !== wi) complete(cur.a, wi); else complete(wi, wi); return; }
+      if (!cur) {
+        if (bmId) { openNote(bmId); return; }                        // tap a saved highlight to see / write its note
+        if (where === 'page') { sel = { a: wi, b: wi }; paintSel(); } else { tsel = { a: wi, b: wi }; paintTsel(); }
+        const n = lsGet('rsvp_hint_lastword', 0);
+        if (n < 3) { lsSet('rsvp_hint_lastword', n + 1); toast('Now tap the last word to highlight'); }
+        return;
+      }
+      complete(cur.a, wi);                                            // same word twice = just that word
+    }
+    document.getElementById('hlChipNote').addEventListener('click', () => { const bm = chipBm; hideChip(); if (bm) openNote(bm.id); });
+    document.getElementById('hlChipUndo').addEventListener('click', () => {
+      const bm = chipBm; hideChip(); if (!bm) return;
+      const cur = getBms(currentBookId).find(x => x.id === bm.id);
+      if (cur) putBm(currentBookId, Object.assign({}, cur, { deleted: true, updatedAt: Date.now() }));
+      if (!pageOpen()) renderPause();
     });
-    document.getElementById(askId).addEventListener('click', () => {
-      const r = getRange(); if (!r) return;
-      reset(); clear(); Ask.open(r[0], r[1]);
+    document.getElementById('askHintCancel').addEventListener('click', () => setAsk(false));
+    ['askModeBtn', 'pvAskBtn'].forEach(id => document.getElementById(id).addEventListener('click', () => setAsk(!askMode)));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && askMode) setAsk(false); });
+    return { complete, tap, setAsk, hideChip };
+  })();
+
+  // ---- quick speed: tap "250 wpm" to change speed without leaving the page ----
+  (function () {
+    const pop = document.getElementById('wpmPop'), btn = document.getElementById('wpmQuick'),
+          val = document.getElementById('wpmPopVal'), range = document.getElementById('wpmPopRange');
+    const sync = () => { val.textContent = settings.wpm; range.value = settings.wpm; updateFill(range); };
+    const setWpm = v => {
+      v = Math.max(100, Math.min(900, Math.round(v / 10) * 10));
+      if (v === settings.wpm) return;
+      els.wpm.value = v; els.wpm.dispatchEvent(new Event('input', { bubbles: true }));   // same path as Settings: saves + updates everything
+      sync();
+    };
+    const open = on => { pop.classList.toggle('show', on); btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) sync(); };
+    btn.addEventListener('click', e => { e.stopPropagation(); open(!pop.classList.contains('show')); });
+    range.addEventListener('input', () => setWpm(+range.value));
+    let hold = null, rep = null;
+    const end = () => { clearTimeout(hold); clearInterval(rep); };
+    pop.querySelectorAll('.wp-btn').forEach(b => {
+      const d = +b.dataset.d * 10;
+      b.addEventListener('pointerdown', e => { e.preventDefault(); end(); setWpm(settings.wpm + d); hold = setTimeout(() => { rep = setInterval(() => setWpm(settings.wpm + d), 80); }, 400); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, end));
     });
-    return { reset };
-  }
-  var tBar = makeBar('tSelBar', 'tHl', 'tAsk', () => tsel ? [Math.min(tsel.a, tsel.b), Math.max(tsel.a, tsel.b)] : null, () => clearTsel());
-  var pBar = makeBar('selBar', 'pHl', 'pAsk', () => sel ? [Math.min(sel.a, sel.b), Math.max(sel.a, sel.b)] : null, () => { if (sel) endSel(); });
+    let closedAt = 0;   // a tap outside just closes the panel; it doesn't also start reading
+    document.addEventListener('pointerdown', e => { if (pop.classList.contains('show') && !pop.contains(e.target) && !btn.contains(e.target)) { open(false); closedAt = Date.now(); } }, true);
+    document.addEventListener('click', e => { if (Date.now() - closedAt < 500) { closedAt = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+    els.playBtn.addEventListener('click', () => open(false));
+  })();
 
   // ---- bookmark the spot you paused on ----
   document.getElementById('ppMark').addEventListener('click', () => addBookmarkHere());
@@ -2740,12 +2847,12 @@
   }
   function maybeTempoTip() {
     if (playing || !currentBookId || !words.length || document.querySelector('.overlay.show')) return;
-    tipOnce('rsvp_tip_tempo', '<b>Paused.</b> Tap words in the sentence to select them. <b>Highlight</b> saves them (tap <b>Add note</b> right after to write about it), <b>Ask</b> explains them. ' +
-      '<b>Highlight sentence</b> saves the line you\'re on. The list icon at the top has chapters, highlights and search.');
+    tipOnce('rsvp_tip_tempo2', '<b>Paused.</b> Drag across words, or tap the first and last word, to <b>highlight</b> them. Tap a highlight to add a note. ' +
+      'The <b>light bulb</b> at the top explains any words you pick.');
   }
   els.bookViewBtn.addEventListener('click', () => setTimeout(() => {
-    if (pageOpen()) tipOnce('rsvp_tip_page', '<b>Tap a word</b> to select it, then tap another to extend. <b>Highlight</b> saves it, then <b>Add note</b> if you want; <b>Ask</b> explains it. ' +
-      'Your place follows what you read here. <b>Tempo</b> picks up from the top of the page, or from your selection.', true);
+    if (pageOpen()) tipOnce('rsvp_tip_page2', '<b>Drag across text</b> (or press, hold and drag on a phone), or tap the first and last word, to <b>highlight</b>. ' +
+      'Tap a highlight to add a note. The <b>light bulb</b> explains words. <b>Tempo</b> picks up from the top of the page.', true);
   }, 400));
   document.getElementById('pvTempoBtn').addEventListener('click', () => closePageView(true));
   document.getElementById('pvLibBtn').addEventListener('click', () => { closePageView(false); els.libraryBtn.click(); });
@@ -2770,10 +2877,17 @@
       en++; while (en < words.length - 1 && !sentLen[en] && en - st < 60) en++;
     }
     if (tsel) { st = Math.min(st, tsel.a, tsel.b); en = Math.max(en, tsel.a, tsel.b); }
+    const hlAt = {};
+    liveBms(currentBookId).forEach(b => {
+      const e2 = typeof b.end === 'number' ? b.end : sentenceEnd(b.word);
+      if (e2 < st || b.word > en) return;
+      for (let k = Math.max(st, b.word); k <= Math.min(en, e2); k++) hlAt[k] = b.id;
+    });
     let html = st > 0 ? '… ' : '';
     for (let i = st; i <= en; i++) {
-      html += '<span class="w' + (i === cw ? ' cur' : '') + '" data-wi="' + i + '">' + escapeHtml(words[i]) + '</span>';
-      if (i < en) html += /[—–]$/.test(words[i]) ? '' : '<span class="sp" data-sp="' + i + '"> </span>';
+      const h = hlAt[i];
+      html += '<span class="w' + (i === cw ? ' cur' : '') + (h ? ' hlx' : '') + '" data-wi="' + i + '"' + (h ? ' data-bm="' + h + '"' : '') + '>' + escapeHtml(words[i]) + '</span>';
+      if (i < en) html += /[—–]$/.test(words[i]) ? '' : '<span class="sp' + (h && hlAt[i + 1] === h ? ' hlx' : '') + '" data-sp="' + i + '"> </span>';
     }
     box.innerHTML = html + (en < words.length - 1 && !sentLen[en] ? ' …' : '');
     paintTsel();
@@ -2781,44 +2895,46 @@
   function paintTsel() {
     const box = document.getElementById('ppText');
     box.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
-    const bar = document.getElementById('tSelBar');
-    if (!tsel) { bar.classList.remove('show'); document.body.classList.remove('tsel'); return; }
+    if (!tsel) return;
     const a = Math.min(tsel.a, tsel.b), b = Math.max(tsel.a, tsel.b);
     for (let i = a; i <= b; i++) {
       const x = box.querySelector('[data-wi="' + i + '"]'), sp = i < b && box.querySelector('[data-sp="' + i + '"]');
       if (x) x.classList.add('sel');
       if (sp) sp.classList.add('sel');
     }
-    bar.classList.add('show'); document.body.classList.add('tsel');
   }
   function clearTsel() { tsel = null; tselDrag = false; if (document.getElementById('ppText')) paintTsel(); }
   (function () {
     const box = document.getElementById('ppText');
     const wiAt = (x, y) => { const el = document.elementFromPoint(x, y), w = el && el.closest && el.closest('.w'); return w && box.contains(w) ? parseInt(w.dataset.wi, 10) : null; };
+    let start = null, pre = null, moved = false, down = false;
     box.addEventListener('pointerdown', e => {
-      tBar.reset();
-      const w = e.target.closest('.w'); if (!w) { if (tsel) clearTsel(); return; }
+      const w = e.target.closest('.w');
+      if (!w) { if (tsel) clearTsel(); return; }
       e.preventDefault();
-      const wi = parseInt(w.dataset.wi, 10);
-      if (tsel && tsel.a === tsel.b && wi !== tsel.a) tsel.b = wi;      // second tap sets the end
-      else tsel = { a: wi, b: wi };
-      tselDrag = true; paintTsel();
-      if (navigator.vibrate) navigator.vibrate(8);
+      down = true; moved = false;
+      start = parseInt(w.dataset.wi, 10);
+      pre = tsel ? Object.assign({}, tsel) : null;
     });
-    box.addEventListener('pointermove', e => {
-      if (!tselDrag || !tsel) return;
-      const wi = wiAt(e.clientX, e.clientY);
-      if (wi !== null && wi !== tsel.b) { tsel.b = wi; paintTsel(); }
+    const move = (x, y) => {
+      if (!down) return;
+      const wi = wiAt(x, y);
+      if (wi === null || (wi === start && !moved)) return;
+      if (!moved) { moved = true; tsel = { a: start, b: start }; }
+      if (wi !== tsel.b) { tsel.b = wi; paintTsel(); }
+    };
+    box.addEventListener('pointermove', e => move(e.clientX, e.clientY));
+    box.addEventListener('touchmove', e => { if (!down) return; e.preventDefault(); const t = e.touches[0]; move(t.clientX, t.clientY); }, { passive: false });
+    box.addEventListener('pointerup', e => {
+      if (!down) return;
+      down = false;
+      if (moved) { Sel.complete(tsel.a, tsel.b); return; }
+      tsel = pre;
+      const w = box.querySelector('[data-wi="' + start + '"]');
+      Sel.tap(start, w && w.dataset.bm, 'tempo');
     });
-    ['pointerup', 'pointercancel'].forEach(ev => box.addEventListener(ev, () => { tselDrag = false; }));
-    box.addEventListener('touchmove', e => {
-      if (!tselDrag || !tsel) return;
-      e.preventDefault();
-      const t = e.touches[0], wi = wiAt(t.clientX, t.clientY);
-      if (wi !== null && wi !== tsel.b) { tsel.b = wi; paintTsel(); }
-    }, { passive: false });
+    box.addEventListener('pointercancel', () => { down = false; });
     box.addEventListener('contextmenu', e => e.preventDefault());
-    const range = () => [Math.min(tsel.a, tsel.b), Math.max(tsel.a, tsel.b)];
   })();
 
   // ---- Ask: explain a word or passage using the surrounding text (and the web when needed) ----
