@@ -7,12 +7,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
+<link rel="preload" href="fonts/newsreader-500.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Tempo">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#F5F1E8">
 <script src="jszip.min.js"></script>
+<script src="config.js"></script>
+<script src="supabase.js"></script>
 <style>
   :root {
     --bg: #0f1115;
@@ -279,6 +282,8 @@
   body.autohide.playing .bottom,
   body.autohide.playing .resume-banner { opacity: 0; pointer-events: none; }
   body.minimal.playing, body.autohide.playing { cursor: none; }
+  body.minimal.playing .topbar, body.minimal.playing .bottom, body.minimal.playing .book-line,
+  body.autohide.playing .topbar, body.autohide.playing .bottom, body.autohide.playing .book-line { transition: opacity .6s ease 1s; }
 
   .bv-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
     height: 100%; min-height: 200px; color: var(--muted); font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13px; }
@@ -522,24 +527,287 @@
   #bookViewOverlay .sel-bar { width: auto; max-width: 656px; }
   /* on phone-width screens, pop-up panels span edge to edge: drop the side borders that traced the screen edges */
   @media (max-width: 640px) { .sheet { border-left: 0; border-right: 0; border-bottom: 0; } }
+
+  /* ==================== Paper redesign (v20) ==================== */
+  @font-face { font-family: "Newsreader"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/newsreader-400.woff2) format("woff2"), url(https://cdn.jsdelivr.net/npm/@fontsource/newsreader@5/files/newsreader-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Newsreader"; font-style: normal; font-weight: 500; font-display: swap; src: url(fonts/newsreader-500.woff2) format("woff2"), url(https://cdn.jsdelivr.net/npm/@fontsource/newsreader@5/files/newsreader-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Newsreader"; font-style: italic; font-weight: 400; font-display: swap; src: url(fonts/newsreader-400-italic.woff2) format("woff2"), url(https://cdn.jsdelivr.net/npm/@fontsource/newsreader@5/files/newsreader-latin-400-italic.woff2) format("woff2"); }
+  @font-face { font-family: "Newsreader"; font-style: italic; font-weight: 500; font-display: swap; src: url(fonts/newsreader-500-italic.woff2) format("woff2"), url(https://cdn.jsdelivr.net/npm/@fontsource/newsreader@5/files/newsreader-latin-500-italic.woff2) format("woff2"); }
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/inter-400.woff2) format("woff2"), url(https://cdn.jsdelivr.net/npm/@fontsource/inter@5/files/inter-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url(fonts/inter-500.woff2) format("woff2"), url(https://cdn.jsdelivr.net/npm/@fontsource/inter@5/files/inter-latin-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url(fonts/inter-600.woff2) format("woff2"), url(https://cdn.jsdelivr.net/npm/@fontsource/inter@5/files/inter-latin-600-normal.woff2) format("woff2"); }
+
+  :root {
+    --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "SF Mono", Menlo, Consolas, monospace;
+    --word-font: var(--serif); --word-weight: 500; --page-size: 18px;
+    --bg: #F5F1E8; --panel: #FBF8F2; --panel2: #EAE3D6; --text: #1F1B16; --muted: #6E665A; --border: #DED6C7; --accent: #9A3324;
+  }
+  html, body, button, input, textarea { font-family: var(--sans); }
+  .overlay { background: rgba(20, 16, 12, .32); }
+
+  /* header: library · Tempo|Page · contents/settings */
+  .topbar { display: grid; grid-template-columns: 1fr auto 1fr; padding-left: 10px; padding-right: 10px; padding-bottom: 0; }
+  .top-left, .top-right { display: flex; gap: 0; }
+  .top-right { justify-content: flex-end; }
+  .icon-btn { width: 44px; height: 44px; border-radius: 12px; border: 0; background: transparent; color: var(--text); opacity: .9; }
+  .mode-switch { display: flex; padding: 3px; border-radius: 12px; background: var(--panel2); }
+  .mode-switch button { height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: none; color: var(--muted);
+    font: 600 14px var(--sans); display: flex; align-items: center; gap: 6px; transition: background .15s, color .15s; }
+  .mode-switch button.on { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+  .book-line { flex: none; text-align: center; padding: 8px 24px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .35s ease; }
+  .bl-title { font: italic 400 15px var(--serif); }
+  .bl-ch { font: 500 10.5px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-left: 9px; }
+  .bl-ch:empty { display: none; }
+  body.autohide.playing .book-line, body.minimal.playing .book-line { opacity: 0; }
+
+  /* the word: no card, just two hairline ticks over the focus letter */
+  .stage-outer { flex-direction: column; padding: 0 12px; }
+  .stage { background: transparent; border: 0; border-radius: 0; height: clamp(150px, 26vh, 240px); min-height: 0; max-width: 680px; }
+  .guide { display: none; }
+  .center-mark { top: 14%; bottom: 14%; width: 1px; opacity: .55;
+    background: linear-gradient(to bottom, var(--accent) 0 14px, transparent 14px calc(100% - 14px), var(--accent) calc(100% - 14px) 100%); }
+  .row { font-family: var(--word-font); font-weight: var(--word-weight); }
+  body.minimal .center-mark { opacity: 0; }
+
+  /* paused: the sentence around the word, ready to select */
+  .pause-panel { position: fixed; left: 0; right: 0; bottom: var(--bottom-h, 150px); z-index: 5; background: var(--bg); display: block; visibility: hidden; opacity: 0; transition: opacity .2s ease; width: 100%; max-width: 640px; margin: 0 auto; box-sizing: border-box; padding: 16px 26px 4px; }
+  .pause-panel::before { content: ""; display: block; height: 1px; background: var(--border); margin: 0 -2px 14px; }
+  body.paused-ui .pause-panel { visibility: visible; opacity: 1; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .pp-label { font: 500 10.5px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .pp-text { font: 400 18px/1.6 var(--serif); height: 8em; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+  .pp-text .w { border-radius: 2px; }
+  .pp-text .w.cur { box-shadow: 0 1.5px 0 var(--muted); }
+  .pp-text .w.sel { background: color-mix(in srgb, var(--accent) 17%, transparent); box-shadow: 0 2px 0 var(--accent); }
+  .pp-text .sp.sel { background: color-mix(in srgb, var(--accent) 17%, transparent); box-shadow: 0 2px 0 var(--accent); }
+
+  /* progress + transport */
+  .bottom { padding-left: 24px; padding-right: 24px; }
+  .progress-wrap { position: relative; height: 1px; background: var(--border); border-radius: 0; overflow: visible; }
+  .progress-bar { height: 3px; margin-top: -1px; background: var(--text); border-radius: 0; }
+  .ch-tick { position: absolute; top: -3px; width: 1px; height: 7px; background: var(--muted); opacity: .45; }
+  .stats { font-size: 12px; margin: 12px 0 14px; }
+  .transport { justify-content: space-between; gap: 0; }
+  .transport .skip svg { display: none; }
+  .transport .skip span { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .transport .skip, .transport .step { color: var(--text); opacity: 1; min-width: 48px; }
+  .transport .play { width: 68px; height: 68px; margin: 0; background: var(--text); border-color: var(--text); color: var(--bg); }
+  body.tsel .transport { display: none; }
+  .transport { height: 72px; }
+  .bottom .actbar { height: 58px; margin: 0 0 14px; box-sizing: border-box; }   /* same height as the transport, so nothing shifts under your finger */
+
+  /* one selection bar, same in Tempo and Page */
+  .actbar { display: none; gap: 6px; padding: 6px; border-radius: 16px; background: var(--text); color: var(--bg); border: 0;
+    box-shadow: 0 12px 30px rgba(0,0,0,.24); }
+  .actbar.show { display: flex; }
+  .actbar button { flex: 1; min-width: 0; height: 46px; border: 0; border-radius: 11px; background: none; color: inherit; font: 500 14.5px var(--sans); padding: 0; }
+  .actbar button.ask { background: var(--bg); color: var(--text); font: italic 500 17px var(--serif); }
+  .actbar button.x { flex: 0 0 46px; display: flex; align-items: center; justify-content: center; opacity: .7; }
+  .actbar button:active { opacity: .7; }
+  .sel-bar.actbar { left: 16px; right: 16px; padding: 6px; }
+
+  /* sheets */
+  .sheet { background: var(--bg); border-color: var(--border); }
+  .sheet h2 { font: 600 17px var(--sans); }
+  .sheet h2 .close { border: 0; background: none; color: var(--accent); font-weight: 600; font-size: 15px; padding: 8px 0 8px 12px; }
+  .seg { background: var(--panel2); border: 0; border-radius: 12px; }
+  .seg button.on { background: var(--bg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .link-btn { border: 0; background: none; color: var(--muted); font: 500 13px var(--sans); padding: 10px 0; text-decoration: underline; text-underline-offset: 3px; }
+  .rescan { text-align: center; padding: 8px 0 2px; }
+  .set-row .link-btn { padding: 8px 4px; margin-right: 4px; }
+  .facepick { display: flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+  .facepick button { border: 0; background: none; color: var(--muted); height: 32px; padding: 0 11px; font-size: 14px; }
+  .facepick button + button { border-left: 1px solid var(--border); }
+  .facepick button.on { background: var(--panel2); color: var(--text); }
+  .facepick .f-serif { font-family: var(--serif); font-size: 15.5px; }
+  .facepick .f-mono { font-family: var(--mono); font-size: 13px; }
+
+  /* page view */
+  #bookViewOverlay { z-index: 40; }
+  #settingsOverlay, #acctOverlay, #chaptersOverlay { z-index: 55; }
+  #noteOverlay { z-index: 60; }
+  #askOverlay { z-index: 70; }
+  .pv-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: -6px 0 0; }
+  .pv-line { padding: 8px 0 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px !important; }
+  #bookViewOverlay .sheet.tall { padding-left: 0; padding-right: 0; }
+  #bookViewOverlay .sheet.tall > * { padding-left: 14px; padding-right: 14px; box-sizing: border-box; }
+  #bookViewOverlay .sheet.tall > .book-content { padding: 18px 26px 120px; }
+  #bookViewOverlay .sheet.tall > .sel-bar { width: auto; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: 640px; margin: 0 auto; padding: 6px; }
+  .toast-wrap { top: calc(96px + env(safe-area-inset-top, 0px)); }
+  .book-content { font-family: var(--serif); font-size: var(--page-size); line-height: 1.65; }
+  .bv-word.current { background: none; color: inherit; padding: 1px 0; box-shadow: 0 2px 0 var(--accent); }
+  .bv-word.sel { background: color-mix(in srgb, var(--accent) 17%, transparent); }
+  .bv-word.sel.join { box-shadow: .3em 0 0 color-mix(in srgb, var(--accent) 17%, transparent); }
+  .bv-word.bm { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+  .bv-word.bm::before { background: var(--accent); }
+  .bv-word.bmr { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .bv-word.bmr.join { box-shadow: .3em 0 0 color-mix(in srgb, var(--accent) 10%, transparent); }
+
+  /* notes: paper cards instead of sticky notes */
+  .bm-flag { background: var(--accent); }
+  .postit { background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: none; border-radius: 14px; transform: none; }
+  .postit .quote { font-family: var(--serif); font-size: 16px; font-style: italic; opacity: .85; }
+  .postit textarea { background: none; color: var(--text); font-family: var(--sans); }
+  .postit textarea::placeholder { color: var(--muted); }
+  .postit-chip { background: var(--panel2); color: var(--text); box-shadow: none; transform: none; border-radius: 10px; }
+  .bm-snip { font-family: var(--serif); font-size: 16px; }
+  .acct-row button.primary, .resume-banner button { background: var(--text); border-color: var(--text); color: var(--bg); }
+  .acct-row button.danger, .bm-acts button.del { color: var(--accent); }
+
+  /* ask */
+  .ask-sheet { display: flex; flex-direction: column; max-height: 86vh; padding-top: 10px; background: var(--panel); }
+  .ask-grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); align-self: center; flex: none; }
+  .ask-head { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+  .ask-title { font: italic 400 21px var(--serif); }
+  .ask-head .icon-btn { margin-right: -12px; color: var(--muted); }
+  .ask-quote { font: 400 20px/1.35 var(--serif); }
+  .ask-where { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .ask-rule { height: 1px; background: var(--border); margin: 18px 0 16px; flex: none; }
+  .ask-thread { flex: 1; overflow-y: auto; min-height: 90px; -webkit-overflow-scrolling: touch; }
+  .ask-turn + .ask-turn { margin-top: 20px; padding-top: 16px; border-top: 1px dashed var(--border); }
+  .ask-q { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .ask-a p { margin: 0 0 10px; font-size: 15.5px; line-height: 1.58; }
+  .ask-src { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .ask-src a { color: var(--muted); text-underline-offset: 2px; }
+  .ask-err { color: var(--accent); font-size: 14px; line-height: 1.5; }
+  .ask-wait { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+  .ask-wait .spinner { width: 16px; height: 16px; border-width: 2px; }
+  .ask-foot { flex: none; padding-top: 14px; }
+  .ask-actions { display: flex; gap: 8px; margin-bottom: 12px; }
+  .ask-actions button { height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: none; color: var(--text); font: 500 14px var(--sans); }
+  .ask-input { display: flex; align-items: center; gap: 8px; height: 50px; border-radius: 14px; background: var(--panel2); padding: 0 6px 0 16px; margin: 0; }
+  .ask-input input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text); font-size: 16px; }
+  .ask-input input::placeholder { color: var(--muted); }
+  .ask-input button { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--text); color: var(--bg); display: flex; align-items: center; justify-content: center; }
+
+  /* library */
+  .lib-head h1 { font: 400 32px var(--serif); letter-spacing: -.01em; }
+  .lib-head-btns { align-items: center; gap: 6px; }
+  .pill-btn { border: 0; background: none; color: var(--text); font-weight: 500; padding: 8px 6px; }
+  .pill-btn.on { color: var(--accent); }
+  #libDoneBtn { background: var(--text); color: var(--bg); border-radius: 999px; padding: 8px 16px; margin-left: 4px; }
+  #acctBtn { color: var(--muted); }
+  #acctBtn.warn { color: var(--accent); }
+  .lib-add { gap: 4px; margin: 2px 0 8px; }
+  .lib-add .upload-btn { flex: none; width: auto; border: 0; background: none; padding: 10px 2px; color: var(--text); font-weight: 500; justify-content: flex-start; }
+  .lib-add .pill-btn { color: var(--muted); }
+  .lib-section { font-size: 10.5px; letter-spacing: .14em; margin: 26px 2px 10px; }
+  .hero { display: flex; gap: 18px; align-items: flex-end; padding: 18px 0 22px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .hero .cover { width: 96px; flex: none; }
+  .hero-info { flex: 1; min-width: 0; padding-bottom: 2px; }
+  .hero-k { font: 500 10.5px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .hero-t { font: 400 24px/1.15 var(--serif); margin-top: 8px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .hero-a { font: italic 400 15px var(--serif); color: var(--muted); margin-top: 4px; }
+  .hero .book-prog { margin-top: 14px; }
+  .hero-m { font-size: 12px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .book-prog { height: 2px; background: var(--border); border-radius: 0; }
+  .book-prog > div { background: var(--text); }
+  .cover { border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.18), 0 6px 16px rgba(0,0,0,.12); }
+  .cover-ph { background: hsl(var(--h) 24% 27%); color: #F3EDE2; padding: 14px 10px 12px; font-family: var(--serif); justify-content: flex-start; gap: 8px; }
+  .cover-ph::after { content: ""; order: 1; width: 22px; height: 1px; background: currentColor; opacity: .6; }
+  .cover-ph .t { order: 0; font-weight: 500; font-size: 14px; }
+  .cover-ph .a { order: 2; font-style: italic; font-size: 11px; opacity: .8; }
+  .cover .badge { background: var(--bg); color: var(--text); font-weight: 600; }
+  .card-title { font: 500 13px/1.3 var(--sans); }
+  .grid { gap: 24px 16px; }
+  .chips button.on { border-color: var(--text); }
+  .toast { background: var(--text); color: var(--bg); border: 0; }
+  .toast.err { background: var(--accent); color: #fff; }
+  .toast.act button { color: var(--bg); text-decoration: underline; }
+  .ch-row.current .ch-title, .ch-row.current .ch-num { color: var(--accent); }
+
+  @media (max-height: 720px) { .pp-text { height: 6.4em; } }
+  .pp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .pp-head .pp-label { margin: 0; }
+  .pp-mark { display: flex; align-items: center; gap: 5px; height: 36px; margin-right: -6px; padding: 0 6px; border: 0; background: none; color: var(--muted); font: 500 12.5px var(--sans); }
+  .pp-mark:active { color: var(--text); }
+  .tip { position: fixed; left: 16px; right: 16px; top: calc(100px + env(safe-area-inset-top, 0px)); z-index: 45; max-width: 560px; margin: 0 auto;
+    display: none; gap: 12px; align-items: flex-start; padding: 14px 14px 14px 16px; border-radius: 16px; background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); box-shadow: 0 14px 36px rgba(0,0,0,.18); }
+  .tip.show { display: flex; animation: fadeUp .25s ease; }
+  .tip.page { z-index: 46; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .tip-t { flex: 1; font-size: 14px; line-height: 1.5; }
+  .tip-t b { font-weight: 600; }
+  .tip button { flex: none; border: 0; border-radius: 10px; background: var(--text); color: var(--bg); font: 600 13.5px var(--sans); height: 36px; padding: 0 12px; }
+  /* selections and saved passages read as one continuous highlight: the spaces between words light up too */
+  .bv-word.sel.join, .bv-word.bmr.join { box-shadow: none; }
+  .bv-sp.sel { background: color-mix(in srgb, var(--accent) 17%, transparent); }
+  .bv-sp.bmr { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .edit-hint { font-size: 13px; color: var(--muted); margin: 14px 2px 0; }
+  .cover .badge { top: auto; bottom: 6px; }
+  .actbar.idle button { opacity: .38; }
+  .actbar.idle button.x { visibility: hidden; }
+  /* Contents keeps one height on every tab */
+  #chaptersOverlay .sheet { height: 82vh; max-height: 82vh; }
+
+  /* one kind of saved item: highlights (no more bookmark flags) */
+  .bv-word.bm { box-shadow: none; }
+  .bv-word.bm::before { display: none; }
+  .bm-flag { clip-path: none; width: 3px; height: 18px; border-radius: 2px; margin-top: 3px; }
+  /* Page view scrubber: drag it to fly through the book; marks show your highlights and notes, and swell under your finger */
+  .book-content { position: relative; }
+  #bookViewOverlay .sheet.tall > .book-content { padding-left: 40px; }
+  #bookViewOverlay .sheet.tall > .scrub { position: absolute; left: 0; width: 34px; max-width: none; margin: 0; padding: 0;
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 4; touch-action: none; -webkit-user-select: none; user-select: none; }
+  .scrub-line { position: absolute; left: 16px; top: 0; bottom: 0; width: 1px; background: var(--border); }
+  .scrub-marks { position: absolute; inset: 0; }
+  .scrub-thumb { position: absolute; left: 14px; width: 5px; border-radius: 3px; background: var(--text); opacity: .35; transition: opacity .2s; }
+  .scrub.active .scrub-thumb { opacity: .8; }
+  .s-tick { position: absolute; left: 11px; width: 11px; height: 1px; background: var(--muted); opacity: .7; transform: translateY(-50%); transform-origin: left center; transition: transform .12s ease-out; }
+  .s-mark { position: absolute; left: 13px; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 50%, var(--bg)); transform: translateY(-50%); transform-origin: left center; transition: transform .12s ease-out; }
+  .s-mark.note { background: var(--accent); }
+  .scrub.active .s-tick, .scrub.active .s-mark { transition: transform .06s linear; }
+  .scrub-label { position: absolute; left: 46px; display: none; transform: translateY(-50%); width: max-content; max-width: min(250px, calc(100vw - 70px));
+    padding: 8px 12px; border-radius: 12px; background: var(--text); color: var(--bg); font: 600 12.5px/1.35 var(--sans);
+    box-shadow: 0 10px 28px rgba(0,0,0,.22); pointer-events: none; }
+  .scrub-label.show { display: block; }
+  .scrub-label .pct { font-weight: 400; opacity: .7; }
+  .scrub-label .q { display: block; margin-top: 4px; font: italic 400 14px/1.4 var(--serif); opacity: .95;
+    overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .pp-mark, .pp-label { white-space: nowrap; }
+
+  /* selection bar v2: two separate tools */
+  .actbar { background: none; box-shadow: none; padding: 0; gap: 10px; justify-content: space-between; align-items: center; pointer-events: none; }
+  .actbar button { pointer-events: auto; flex: none; height: 52px; border-radius: 26px; box-shadow: 0 10px 26px rgba(0,0,0,.20); }
+  .actbar button.hl { background: var(--text); color: var(--bg); padding: 0 20px 0 16px; font: 600 15px var(--sans); }
+  .actbar .hl > span { display: flex; align-items: center; gap: 8px; }
+  .actbar .hl .hl-note { display: none; }
+  .actbar.saved .hl .hl-on { display: none; }
+  .actbar.saved .hl .hl-note { display: flex; }
+  .actbar.saved .hl { background: var(--accent); color: #fff; }
+  .actbar button.ask { width: auto; padding: 0 24px; background: var(--bg); color: var(--text); border: 1px solid var(--border); font: italic 500 19px var(--serif); }
+  .sel-bar.actbar, #bookViewOverlay .sheet.tall > .sel-bar { background: none; box-shadow: none; padding: 0; }
+  .actbar.idle button { opacity: 1; box-shadow: none; }
+  .actbar.idle button.hl { background: var(--panel2); color: var(--muted); }
+  .actbar.idle button.ask { background: var(--panel2); color: var(--muted); border-color: transparent; }
+  /* page text fades out under the buttons so they never sit on top of words */
+  #bookViewOverlay .sheet.tall::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(110px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 0%, transparent), var(--bg) 62%); pointer-events: none; z-index: 3; }
+  #bookViewOverlay .sheet.tall > .sel-bar { z-index: 5; }
+  /* long books: the browser only lays out the paragraphs near the screen, so Page view opens fast */
+  .book-content p { content-visibility: auto; contain-intrinsic-size: auto 9em; }
 </style>
 </head>
 <body>
 
   <div class="toast-wrap" id="toastWrap"></div>
+  <div class="tip" id="tipCard" role="dialog" aria-label="Tip"><div class="tip-t" id="tipText"></div><button type="button" id="tipOk">Got it</button></div>
 
   <div class="topbar">
     <div class="top-left">
-      <button class="icon-btn" id="libraryBtn" title="Library" aria-label="Library"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></svg></button>
+      <button class="icon-btn" id="libraryBtn" title="Library" aria-label="Library"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M8 7v13"/><path d="M12 5v15"/><path d="m16 6 4 14"/></svg></button>
     </div>
-    <div class="top-title" id="bookTitle">No book loaded</div>
+    <div class="mode-switch" role="group" aria-label="Reading mode"><button type="button" id="tempoModeBtn" class="on" aria-pressed="true"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v4"/><path d="M12 16v4"/><path d="M5 12h14"/></svg><span>Tempo</span></button><button type="button" id="bookViewBtn" aria-pressed="false"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg><span>Page</span></button></div>
     <div class="top-right">
-      <button class="icon-btn" id="bmBtn" title="Bookmark this spot" aria-label="Bookmark"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button>
-      <button class="icon-btn" id="chaptersBtn" title="Contents" aria-label="Contents"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg></button>
-      <button class="icon-btn" id="bookViewBtn" title="Book view" aria-label="Book view"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg></button>
-      <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H4"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button>
+      <button class="icon-btn" id="chaptersBtn" title="Contents" aria-label="Contents, highlights and search"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg></button>
+      <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H4"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button>
+      <button id="bmBtn" hidden></button>
     </div>
   </div>
+  <div class="book-line"><span class="bl-title" id="bookTitle">No book loaded</span><span class="bl-ch" id="chapLine"></span></div>
 
   <div class="resume-banner" id="resumeBanner">
     <span id="resumeText">Resume where you left off?</span>
@@ -558,6 +826,11 @@
     </div>
   </div>
 
+  <div class="pause-panel" id="pausePanel">
+    <div class="pp-head"><span class="pp-label">Paused · tap to select</span><button type="button" class="pp-mark" id="ppMark"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg><span>Highlight sentence</span></button></div>
+    <div class="pp-text" id="ppText"></div>
+  </div>
+
   <div class="bottom">
     <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
     <div class="stats">
@@ -566,11 +839,15 @@
       <span id="timeLeft">--:--</span>
     </div>
     <div class="transport">
-      <button id="backBtn" class="skip" title="Back 10 words" aria-label="Back 10 words"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg><span>10</span></button>
+      <button id="backBtn" class="skip" title="Back 10 words" aria-label="Back 10 words"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg><span>−10</span></button>
       <button class="step" id="prevBtn" title="Back 1 word" aria-label="Back one word"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
       <button class="play" id="playBtn" aria-label="Play"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></button>
       <button class="step" id="nextBtn" title="Forward 1 word" aria-label="Forward one word"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-      <button id="fwdBtn" class="skip" title="Forward 10 words" aria-label="Forward 10 words"><span>10</span><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg></button>
+      <button id="fwdBtn" class="skip" title="Forward 10 words" aria-label="Forward 10 words"><span>+10</span><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg></button>
+    </div>
+    <div class="actbar" id="tSelBar">
+      <button type="button" class="hl" id="tHl"><span class="hl-on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg><span>Highlight</span></span><span class="hl-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/></svg><span>Add note</span></span></button>
+      <button type="button" class="ask" id="tAsk">Ask</button>
     </div>
   </div>
 
@@ -583,6 +860,7 @@
       <div class="set-row step-row"><span class="set-l">Speed</span><span class="set-v"><span id="wpmVal">250</span> wpm</span><div class="pm"><button type="button" data-d="-1" aria-label="Decrease speed"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" data-d="1" aria-label="Increase speed"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div><input type="range" id="wpm" min="100" max="900" step="10" value="250" hidden></div>
       <div class="set-row step-row"><span class="set-l">Words per flash</span><span class="set-v"><span id="chunkVal">1</span></span><div class="pm"><button type="button" data-d="-1" aria-label="Decrease words per flash"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" data-d="1" aria-label="Increase words per flash"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div><input type="range" id="chunk" min="1" max="4" step="1" value="1" hidden></div>
       <div class="set-row step-row"><span class="set-l">Font size</span><span class="set-v"><span id="fontVal">44</span> px</span><div class="pm"><button type="button" data-d="-1" aria-label="Decrease font size"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" data-d="1" aria-label="Increase font size"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div><input type="range" id="fontSize" min="22" max="84" step="2" value="44" hidden></div>
+      <div class="set-row"><span class="set-l">Word font</span><div class="facepick" id="facePick"><button type="button" data-face="serif" class="f-serif">Serif</button><button type="button" data-face="sans" class="f-sans">Sans</button><button type="button" data-face="mono" class="f-mono">Mono</button></div></div>
       <div class="set-row"><span class="set-l">Highlight center letter</span><label class="switch"><input type="checkbox" id="orpToggle" checked><span class="pill"></span></label></div>
 
       <div class="set-grp">Pacing</div>
@@ -595,10 +873,11 @@
       <div class="set-row step-row" id="blinkEveryCtl"><span class="set-l">Break every</span><span class="set-v"><span id="blinkVal">5 min</span></span><div class="pm"><button type="button" data-d="-1" aria-label="Decrease break every"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" data-d="1" aria-label="Increase break every"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div><input type="range" id="blinkEvery" min="2" max="15" step="1" value="5" hidden></div>
 
       <div class="set-grp">Look</div>
-      <div class="swatches"><button type="button" class="sw-opt" data-theme-btn="dark"><span class="sw-dot" style="background:#0f1115"></span>Dark</button><button type="button" class="sw-opt" data-theme-btn="light"><span class="sw-dot" style="background:#f4f5f7"></span>Light</button><button type="button" class="sw-opt" data-theme-btn="black"><span class="sw-dot" style="background:#000000"></span>Black</button><button type="button" class="sw-opt" data-theme-btn="sepia"><span class="sw-dot" style="background:#f4ecd8"></span>Sepia</button><button type="button" class="sw-opt" data-theme-btn="midnight"><span class="sw-dot" style="background:#0b1426"></span>Midnight</button><button type="button" class="sw-opt" data-theme-btn="custom"><span class="sw-dot" style="background:conic-gradient(#ff5555,#f5c542,#5ac8fa,#a78bfa,#ff5555)"></span>Custom</button></div>
+      <div class="swatches"><button type="button" class="sw-opt" data-theme-btn="paper"><span class="sw-dot" style="background:#F5F1E8"></span>Paper</button><button type="button" class="sw-opt" data-theme-btn="ink"><span class="sw-dot" style="background:#141210"></span>Ink</button><button type="button" class="sw-opt" data-theme-btn="sepia"><span class="sw-dot" style="background:#F1E6CF"></span>Sepia</button><button type="button" class="sw-opt" data-theme-btn="black"><span class="sw-dot" style="background:#000000"></span>Black</button><button type="button" class="sw-opt" data-theme-btn="night"><span class="sw-dot" style="background:#0E1522"></span>Night</button><button type="button" class="sw-opt" data-theme-btn="custom"><span class="sw-dot" style="background:conic-gradient(#9A3324,#D4A24C,#8FB3E8,#6E665A,#9A3324)"></span>Custom</button></div>
       <div class="set-row custom-only"><span class="set-l">Background</span><input type="color" id="bgColor" value="#0f1115"></div>
       <div class="set-row custom-only"><span class="set-l">Text</span><input type="color" id="textColor" value="#e8e9ed"></div>
-      <div class="set-row"><span class="set-l">Accent color</span><input type="color" id="accentColor" value="#ff5555"></div>
+      <div class="set-row step-row"><span class="set-l">Page view text</span><span class="set-v"><span id="pageSizeVal">18</span> px</span><div class="pm"><button type="button" data-d="-1" aria-label="Smaller page text"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" data-d="1" aria-label="Larger page text"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div><input type="range" id="pageSize" min="14" max="26" step="1" value="18" hidden></div>
+      <div class="set-row"><span class="set-l">Accent color</span><button type="button" class="link-btn" id="accentReset">Default</button><input type="color" id="accentColor" value="#ff5555"></div>
       <div class="set-row"><span class="set-l">Hide controls while reading</span><label class="switch"><input type="checkbox" id="hideUiToggle" checked><span class="pill"></span></label></div>
      </div>
     </div>
@@ -611,12 +890,13 @@
         <div class="lib-head">
           <h1>Library</h1>
           <div class="lib-head-btns">
+            <button class="icon-btn" id="libSettingsBtn" aria-label="Settings"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H4"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button>
             <button class="pill-btn" id="acctBtn" style="display:none"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span>Sign in</span></button>
             <button class="pill-btn" id="editLibBtn">Edit</button>
-            <button class="pill-btn" data-close="libraryOverlay">Done</button>
+            <button class="pill-btn" id="libDoneBtn" data-close="libraryOverlay">Read</button>
           </div>
         </div>
-        <div class="seg" id="libTabs"><button data-lt="books" class="on">Books</button><button data-lt="bm">Bookmarks</button></div>
+        <div class="seg" id="libTabs"><button data-lt="books" class="on">Books</button><button data-lt="bm">Highlights</button></div>
         <input type="file" id="fileInput" accept=".epub" multiple style="display:none">
         <div id="libBooksPane">
         <div class="lib-add">
@@ -628,11 +908,12 @@
           <button class="save-paste-btn" id="savePasteBtn">Save pasted text as a book</button>
         </div>
 
+        <div class="edit-hint" id="editHint" style="display:none">Tap ✕ on a book to remove it from this device and your cloud backup.</div>
         <div id="bookList"></div>
-        <div class="note">Books are stored on this device only — nothing is uploaded anywhere.</div>
+        <div class="note">Books are saved on this device. When you're signed in, they're also backed up to your cloud.</div>
         </div>
         <div id="libBmPane" style="display:none">
-          <div class="search-field"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="allBmSearch" placeholder="Search bookmarks and notes" autocomplete="off" autocapitalize="off"></div>
+          <div class="search-field"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="allBmSearch" placeholder="Search highlights and notes" autocomplete="off" autocapitalize="off"></div>
           <div class="chips" id="allBmFilter"><button data-f="all" class="on">All</button><button data-f="notes">With notes</button></div>
           <div id="allBmList"></div>
         </div>
@@ -668,8 +949,9 @@
   <div class="overlay" id="chaptersOverlay">
     <div class="sheet">
       <h2>Contents <span class="close" data-close="chaptersOverlay">Done</span></h2>
-      <div class="seg" id="navTabs"><button data-tab="ch" class="on">Chapters</button><button data-tab="bm">Bookmarks</button><button data-tab="sr">Search</button></div>
+      <div class="seg" id="navTabs"><button data-tab="ch" class="on">Chapters</button><button data-tab="bm">Highlights</button><button data-tab="sr">Search</button></div>
       <div id="chapterList"></div>
+      <div class="rescan" id="rescanWrap"><button type="button" class="link-btn" id="rescanBtn">Chapters look wrong? Rescan them from the EPUB</button></div>
       <div id="bmList" style="display:none"></div>
       <div id="srPane" style="display:none">
         <div class="search-field"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="searchInput" placeholder="Find a word or phrase" autocomplete="off" autocapitalize="off"></div>
@@ -688,22 +970,44 @@
       </div>
       <div class="acct-row">
         <button id="noteJump">Go to this spot</button>
-        <button class="danger" id="noteDelete">Delete bookmark</button>
+        <button class="danger" id="noteDelete">Delete highlight</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="askOverlay">
+    <div class="sheet ask-sheet" role="dialog" aria-label="Ask">
+      <div class="ask-grab"></div>
+      <div class="ask-head"><span class="ask-title">Ask</span><button type="button" class="icon-btn" id="askClose" aria-label="Close"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+      <div class="ask-quote" id="askQuote"></div>
+      <div class="ask-where" id="askWhere"></div>
+      <div class="ask-rule"></div>
+      <div class="ask-thread" id="askThread" aria-live="polite"></div>
+      <div class="ask-foot">
+        <div class="ask-actions"><button type="button" id="askSave">Save as note</button><button type="button" id="askBack">Back to reading</button></div>
+        <form class="ask-input" id="askForm"><input type="text" id="askInput" placeholder="Ask a follow-up" autocomplete="off" enterkeyhint="send"><button type="submit" aria-label="Send"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button></form>
       </div>
     </div>
   </div>
 
   <div class="overlay full" id="bookViewOverlay">
     <div class="sheet tall">
-      <h2>Book view <span class="close" data-close="bookViewOverlay">Done</span></h2>
-      <div class="bv-hint">Tap a word to resume speed reading from there. Press and hold to highlight a passage.</div>
-      <div class="book-content" id="bookViewContent"></div>
-      <div class="sel-bar" id="selBar">
-        <span class="info" id="selInfo"></span>
-        <button type="button" id="selCancel">Cancel</button>
-        <button type="button" id="selNote">Add note</button>
-        <button type="button" class="primary" id="selSave">Bookmark</button>
+      <div class="pv-head">
+        <div class="top-left"><button class="icon-btn" id="pvLibBtn" aria-label="Library"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M8 7v13"/><path d="M12 5v15"/><path d="m16 6 4 14"/></svg></button></div>
+        <div class="mode-switch" role="group" aria-label="Reading mode"><button type="button" id="pvTempoBtn" aria-pressed="false"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v4"/><path d="M12 16v4"/><path d="M5 12h14"/></svg><span>Tempo</span></button><button type="button" id="pvPageBtn" class="on" aria-pressed="true"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg><span>Page</span></button></div>
+        <div class="top-right"><button class="icon-btn" id="pvContentsBtn" aria-label="Contents, highlights and search"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg></button><button class="icon-btn" id="pvSettingsBtn" aria-label="Settings"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H4"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button></div>
       </div>
+      <div class="book-line pv-line"><span class="bl-title" id="pvTitle"></span><span class="bl-ch" id="pvChap"></span></div>
+      <div class="book-content" id="bookViewContent"></div>
+      <div class="scrub" id="scrub" aria-label="Scrub through the book" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="scrub-line"></div><div class="scrub-marks" id="scrubMarks"></div><div class="scrub-thumb" id="scrubThumb"></div>
+        <div class="scrub-label" id="scrubLabel"></div>
+      </div>
+      <div class="sel-bar actbar" id="selBar">
+      <button type="button" class="hl" id="pHl"><span class="hl-on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg><span>Highlight</span></span><span class="hl-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/></svg><span>Add note</span></span></button>
+      <button type="button" class="ask" id="pAsk">Ask</button>
+    </div>
+      <span class="info" id="selInfo" hidden></span>
     </div>
   </div>
 
@@ -805,11 +1109,18 @@
   let settings = Object.assign({
     wpm: 250, chunk: 1, font: 44, punct: 16, orp: true,
     para: 25, longWords: true, rewind: 0, ramp: true, blink: false, blinkMin: 5, hideUi: true,
-    theme: 'dark', bg: '#0f1115', text: '#e8e9ed', accent: '#ff5555', v: 2
+    theme: 'paper', bg: '#F5F1E8', text: '#1F1B16', accent: '', face: 'serif', pageSize: 18, v: 3
   }, savedSettings || {});
   // one-time: v2 made "rewind when resuming" and "blink breaks" off by default — apply that to saved settings too
   if (savedSettings && !(savedSettings.v >= 2)) {
     settings.rewind = 0; settings.blink = false; settings.v = 2;
+    lsSet('rsvp_settings', settings);
+  }
+  // one-time: v3 is the Paper redesign. Map old theme names; the old default red accent becomes "theme default".
+  if (savedSettings && !(savedSettings.v >= 3)) {
+    settings.theme = ({ dark: 'ink', light: 'paper', midnight: 'night' })[settings.theme] || settings.theme;
+    if (!settings.accent || settings.accent.toLowerCase() === '#ff5555') settings.accent = '';
+    settings.face = settings.face || 'serif'; settings.pageSize = settings.pageSize || 18; settings.v = 3;
     lsSet('rsvp_settings', settings);
   }
 
@@ -830,7 +1141,8 @@
     document.body.classList.toggle('autohide', !!settings.hideUi);
     els.blinkEvery.value = settings.blinkMin; els.blinkVal.textContent = settings.blinkMin + ' min';
     document.getElementById('blinkEveryCtl').style.display = settings.blink ? '' : 'none';
-    els.bgColor.value = settings.bg; els.textColor.value = settings.text; els.accentColor.value = settings.accent;
+    els.bgColor.value = settings.bg; els.textColor.value = settings.text;
+    const ps = document.getElementById('pageSize'); ps.value = settings.pageSize || 18; document.getElementById('pageSizeVal').textContent = ps.value;
     applyTheme();
     document.querySelectorAll('input[type="range"]').forEach(updateFill);
     syncSteppers();
@@ -865,28 +1177,41 @@
   })();
 
   const THEMES = {
-    dark:     { mode: 'dark',  bg: '#0f1115', panel: '#171a21', panel2: '#1e222b', text: '#e8e9ed', muted: '#8a8f9c', border: '#2a2e38' },
-    light:    { mode: 'light', bg: '#f4f5f7', panel: '#ffffff', panel2: '#eef0f3', text: '#1b1d22', muted: '#6b7280', border: '#e2e4e9' },
-    black:    { mode: 'dark',  bg: '#000000', panel: '#0c0c0c', panel2: '#161616', text: '#f2f2f2', muted: '#7a7a7a', border: '#222222', minimal: true },
-    sepia:    { mode: 'light', bg: '#f4ecd8', panel: '#fbf5e6', panel2: '#ece2c9', text: '#3b2f1e', muted: '#8a7a5e', border: '#dccfb0' },
-    midnight: { mode: 'dark',  bg: '#0b1426', panel: '#111d35', panel2: '#182744', text: '#dfe7f5', muted: '#7d8cab', border: '#23355a' }
+    paper: { mode: 'light', bg: '#F5F1E8', panel: '#FBF8F2', panel2: '#EAE3D6', text: '#1F1B16', muted: '#6E665A', border: '#DED6C7', accent: '#9A3324' },
+    ink:   { mode: 'dark',  bg: '#141210', panel: '#1C1A17', panel2: '#28241F', text: '#ECE5D7', muted: '#9A9284', border: '#2F2B26', accent: '#D4A24C' },
+    sepia: { mode: 'light', bg: '#F1E6CF', panel: '#F7EEDC', panel2: '#E5D6B6', text: '#3A2E1E', muted: '#76664C', border: '#D8C7A4', accent: '#8C4A1E' },
+    black: { mode: 'dark',  bg: '#000000', panel: '#0C0C0C', panel2: '#1A1A1A', text: '#EDEDED', muted: '#8A8A8A', border: '#242424', accent: '#D4A24C', minimal: true },
+    night: { mode: 'dark',  bg: '#0E1522', panel: '#131C2C', panel2: '#1C273B', text: '#DCE3EE', muted: '#8592A8', border: '#26324A', accent: '#8FB3E8' }
   };
+  const FACES = { serif: ['var(--serif)', 500], sans: ['var(--sans)', 600], mono: ['var(--mono)', 600] };
+  let wordFontCss = '';
   const themeBtns = document.querySelectorAll('[data-theme-btn]');
 
   function applyTheme() {
     const root = document.documentElement.style;
     let t;
     if (settings.theme === 'custom') {
-      const base = THEMES.dark;
-      t = Object.assign({}, base, { bg: settings.bg, text: settings.text, panel: 'color-mix(in srgb, ' + settings.bg + ' 88%, ' + settings.text + ')',
+      const hex = (settings.bg || '#000').replace('#', ''), n = parseInt(hex.length === 3 ? hex.replace(/./g, '$&$&') : hex, 16);
+      const lum = ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000;
+      const base = lum > 140 ? THEMES.paper : THEMES.ink;
+      t = Object.assign({}, base, { mode: base.mode, bg: settings.bg, text: settings.text, panel: 'color-mix(in srgb, ' + settings.bg + ' 88%, ' + settings.text + ')',
             panel2: 'color-mix(in srgb, ' + settings.bg + ' 80%, ' + settings.text + ')', border: 'color-mix(in srgb, ' + settings.bg + ' 75%, ' + settings.text + ')',
             muted: 'color-mix(in srgb, ' + settings.text + ' 55%, ' + settings.bg + ')' });
     } else {
-      t = THEMES[settings.theme] || THEMES.dark;
+      t = THEMES[settings.theme] || THEMES.paper;
     }
     document.documentElement.setAttribute('data-theme', t.mode);
     ['bg','panel','panel2','text','muted','border'].forEach(k => root.setProperty('--' + k, t[k]));
-    root.setProperty('--accent', settings.accent || '#ff5555');
+    const accent = settings.accent || t.accent;
+    root.setProperty('--accent', accent);
+    if (els.accentColor) els.accentColor.value = accent;
+    const ar = document.getElementById('accentReset'); if (ar) ar.style.visibility = settings.accent ? '' : 'hidden';
+    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', t.bg);
+    const f = FACES[settings.face] || FACES.serif;
+    root.setProperty('--word-font', f[0]); root.setProperty('--word-weight', f[1]);
+    root.setProperty('--page-size', (settings.pageSize || 18) + 'px');
+    wordFontCss = '';
+    document.querySelectorAll('#facePick button').forEach(b => b.classList.toggle('on', b.dataset.face === (settings.face || 'serif')));
     document.body.classList.toggle('minimal', !!t.minimal);
     themeBtns.forEach(b => b.classList.toggle('active', b.dataset.themeBtn === settings.theme));
     document.querySelectorAll('.custom-only').forEach(r => { r.style.display = settings.theme === 'custom' ? '' : 'none'; });
@@ -1042,18 +1367,22 @@
   // so a left-of-centre anchor (like Spritz) wastes less space and long words rarely need shrinking.
   const ANCHOR = 0.35;
   // Shrink the font for this word only if one side wouldn't fit beside the anchor
-  function fitFont(leftLen, orpLen, rightLen, anchored) {
+  const measureCtx = document.createElement('canvas').getContext('2d');
+  function textW(str, px) {
+    if (!str) return 0;
+    if (!wordFontCss) { const cs = getComputedStyle(els.row); wordFontCss = cs.fontWeight + ' ' + '{px}px ' + cs.fontFamily; }
+    measureCtx.font = wordFontCss.replace('{px}', px);
+    return measureCtx.measureText(str).width;
+  }
+  function fitFont(left, orp, right, anchored) {
     const base = parseInt(els.fontSize.value, 10);
-    const avail = els.row.clientWidth - 24;               // minus row padding + breathing room
-    const cw = base * getCharRatio();
+    const avail = els.row.clientWidth - 24;
+    const L = textW(left, base), O = textW(orp, base), R = textW(right, base);
     let scale = 1;
     if (anchored) {
-      if (leftLen)  scale = Math.min(scale, ANCHOR * avail / (leftLen * cw + ANCHOR * orpLen * cw));
-      if (rightLen) scale = Math.min(scale, (1 - ANCHOR) * avail / (rightLen * cw + (1 - ANCHOR) * orpLen * cw));
-    } else {
-      const needed = (leftLen + orpLen + rightLen) * cw;
-      if (needed > avail) scale = avail / needed;
-    }
+      if (L) scale = Math.min(scale, ANCHOR * avail / (L + ANCHOR * O));
+      if (R) scale = Math.min(scale, (1 - ANCHOR) * avail / (R + (1 - ANCHOR) * O));
+    } else if (L + O + R > avail) scale = avail / (L + O + R);
     els.row.style.fontSize = Math.max(12, Math.floor(base * Math.min(1, scale))) + 'px';
   }
   // keep the faint fixation line exactly on the red letter
@@ -1083,7 +1412,7 @@
       els.segOrp.classList.add('hl');
       els.segRight.textContent = w.slice(i + 1);
       els.row.classList.remove('plain');
-      fitFont(i, 1, Math.max(w.length - i - 1, 0), true);
+      fitFont(w.slice(0, i), w[i] || '', w.slice(i + 1), true);
       placeMark();
     } else {
       const t = cw.join(' ');
@@ -1092,12 +1421,32 @@
       els.segOrp.textContent = t;
       els.segOrp.classList.remove('hl');
       els.segRight.textContent = '';
-      fitFont(0, t.length, 0, false);
+      fitFont('', t, '', false);
     }
     updateStats();
   }
 
+  let lastChapIdx = -2;
+  function updateChapLine() {
+    const ci = words.length && currentBookId ? chapterIndexAt(currentWord()) : -1;
+    if (ci === lastChapIdx) return;
+    lastChapIdx = ci;
+    const t = ci >= 0 ? currentChapters[ci].t : '';
+    document.getElementById('chapLine').textContent = t;
+    document.getElementById('pvChap').textContent = t;
+  }
+  function drawChapterTicks() {
+    const wrap = document.querySelector('.progress-wrap');
+    wrap.querySelectorAll('.ch-tick').forEach(x => x.remove());
+    if (!currentChapters || !words.length || currentChapters.length > 60) return;
+    currentChapters.forEach(c => {
+      if (!c.w) return;
+      const d = document.createElement('div'); d.className = 'ch-tick'; d.style.left = (c.w / words.length * 100) + '%'; wrap.appendChild(d);
+    });
+  }
   function updateStats() {
+    updateChapLine();
+    if (!playing) renderPause();
     els.wordCount.textContent = (words.length ? currentWord() + 1 : 0).toLocaleString() + ' / ' + words.length.toLocaleString();
     const pct = chunks.length ? (idx / chunks.length) * 100 : 0;
     els.progressBar.style.width = pct + '%';
@@ -1192,7 +1541,8 @@
     rampStart = performance.now();
     lastTickAt = 0;
     if (stoppedAt && performance.now() - stoppedAt > 60000) playedMs = 0;   // a real break already happened
-    playing = true; els.playBtn.innerHTML = ICON_PAUSE; els.playBtn.setAttribute('aria-label', 'Pause'); document.body.classList.add('playing');
+    clearTsel();
+    playing = true; renderPause(); els.playBtn.innerHTML = ICON_PAUSE; els.playBtn.setAttribute('aria-label', 'Pause'); document.body.classList.add('playing');
     keepScreenOn(true);
     tick();
   }
@@ -1202,6 +1552,8 @@
     if (playing) stoppedAt = performance.now();
     if (playing) canRewind = true;
     playing = false; els.playBtn.innerHTML = ICON_PLAY; els.playBtn.setAttribute('aria-label', 'Play'); document.body.classList.remove('playing');
+    renderPause();
+    setTimeout(maybeTempoTip, 600);
     keepScreenOn(false);
     if (currentBookId) saveBookmark();
   }
@@ -1233,6 +1585,8 @@
     navTab = t;
     document.querySelectorAll('#navTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
     els.chapterList.style.display = t === 'ch' ? '' : 'none';
+    { const meta = getLibrary().find(b => b.id === currentBookId);
+      document.getElementById('rescanWrap').style.display = t === 'ch' && meta && meta.type === 'epub' ? '' : 'none'; }
     document.getElementById('bmList').style.display = t === 'bm' ? '' : 'none';
     document.getElementById('srPane').style.display = t === 'sr' ? '' : 'none';
     if (t === 'ch') renderChapters();
@@ -1279,17 +1633,20 @@
     opts = opts || {};
     if (!currentBookId || !words.length) return null;
     const exist = liveBms(currentBookId).find(b => Math.abs(b.word - w) <= 2);
-    if (exist) { if (opts.openNote) openNote(exist.id); else toast('Already bookmarked'); return exist; }
+    if (exist) { if (opts.openNote) openNote(exist.id); else if (!opts.quiet) toast('Already bookmarked'); return exist; }
     const now = Date.now();
     const ci = chapterIndexAt(w);
     const bm = { id: 'm' + now.toString(36) + Math.random().toString(36).slice(2, 7), word: w, snippet: snippetFrom(w),
                  chapter: ci >= 0 ? currentChapters[ci].t : '', note: '', createdAt: now, updatedAt: now };
     putBm(currentBookId, bm);
     if (opts.openNote) openNote(bm.id);
-    else toastAction('Bookmarked', 'Add note', () => openNote(bm.id));
+    else if (!opts.quiet) toastAction('Bookmarked', 'Add note', () => openNote(bm.id));
     return bm;
   }
-  function addBookmarkHere() { return addBookmarkAt(sentenceStart(currentWord())); }
+  // end of the sentence that starts at or contains word w
+  function sentenceEnd(w) { let i = Math.max(0, w); while (i < words.length - 1 && !sentLen[i] && !paraEnd[i] && i - w < 80) i++; return i; }
+  // "save this spot" = highlight the sentence you're in
+  function addBookmarkHere(opts) { const cw = currentWord(), a = sentenceStart(cw); return addPassageBookmark(a, sentenceEnd(Math.max(a, cw)), opts); }
   function passageText(a, b) {
     const t = words.slice(a, b + 1).join(' ').replace(/\u200B/g, '');
     return t.length > 600 ? t.slice(0, 597).replace(/\s+\S*$/, '') + '…' : t;
@@ -1298,12 +1655,16 @@
     opts = opts || {};
     if (!currentBookId || !words.length) return null;
     if (a > b) [a, b] = [b, a];
-    if (a === b) return addBookmarkAt(a, opts);               // a single word: same as a normal bookmark
+    const same = liveBms(currentBookId).find(x => x.word === a && (typeof x.end === 'number' ? x.end : x.word) === b);
+    if (same) {
+      if (opts.openNote) openNote(same.id); else if (!opts.quiet) toastAction('Already highlighted', 'Add note', () => openNote(same.id));
+      return same;
+    }
     const now = Date.now(), ci = chapterIndexAt(a);
     const bm = { id: 'm' + now.toString(36) + Math.random().toString(36).slice(2, 7), word: a, end: b, snippet: passageText(a, b),
                  chapter: ci >= 0 ? currentChapters[ci].t : '', note: '', createdAt: now, updatedAt: now };
     putBm(currentBookId, bm);
-    if (opts.openNote) openNote(bm.id); else toast('Passage bookmarked');
+    if (opts.openNote) openNote(bm.id); else if (!opts.quiet) toastAction('Highlighted', 'Add note', () => openNote(bm.id));
     return bm;
   }
   els.bmBtn = document.getElementById('bmBtn');
@@ -1324,7 +1685,7 @@
     const list = document.getElementById('bmList');
     const bms = currentBookId ? liveBms(currentBookId) : [];
     if (!bms.length) {
-      list.innerHTML = '<div class="empty-lib">No bookmarks yet.<br>Tap the bookmark icon while reading, or press and hold the word.<br>In book view, press and hold any word.</div>';
+      list.innerHTML = '<div class="empty-lib">No highlights yet.<br>Pause and tap words to select them, or tap “Highlight sentence”.<br>In Page view, tap a word to start.</div>';
       return;
     }
     list.innerHTML = bms.map(b => `
@@ -1351,12 +1712,12 @@
     const bm = liveBms(currentBookId).find(b => b.id === id); if (!bm) return;
     jumpToWord(bm.word); canRewind = false; saveBookmark();
     els.chaptersOverlay.classList.remove('show');
-    toast(bm.note ? bm.note.split('\n')[0].slice(0, 60) : 'Jumped to bookmark');
+    toast(bm.note ? bm.note.split('\n')[0].slice(0, 60) : 'Jumped to highlight');
   });
   function deleteBm(bookId, id) {
     const bm = getBms(bookId).find(b => b.id === id); if (!bm) return;
     putBm(bookId, Object.assign({}, bm, { deleted: true, updatedAt: Date.now() }));
-    toastAction('Bookmark deleted', 'Undo', () => {
+    toastAction('Highlight deleted', 'Undo', () => {
       const cur = getBms(bookId).find(b => b.id === id);
       if (cur) putBm(bookId, Object.assign({}, cur, { deleted: false, updatedAt: Date.now() }));
     });
@@ -1414,7 +1775,7 @@
     }
     jumpToWord(bm.word); canRewind = false; saveBookmark();
     [els.chaptersOverlay, els.bookViewOverlay, els.libraryOverlay].forEach(o => o.classList.remove('show'));
-    toast(bm.note ? bm.note.split('\n')[0].slice(0, 60) : 'Jumped to bookmark');
+    toast(bm.note ? bm.note.split('\n')[0].slice(0, 60) : 'Jumped to highlight');
   }
 
   // ---------------- every bookmark, across all books (Library → Bookmarks) ----------------
@@ -1436,10 +1797,10 @@
       return { b, bms };
     }).filter(g => g.bms.length);
     if (!total) {
-      allBmEls.list.innerHTML = '<div class="empty-lib">No bookmarks yet.<br>While reading, tap the bookmark icon or press and hold the word.</div>';
+      allBmEls.list.innerHTML = '<div class="empty-lib">No highlights yet.<br>While reading, pause and tap words to select them, or tap “Highlight sentence”.</div>';
       return;
     }
-    const sum = '<div class="allbm-sum">' + total + ' bookmark' + (total === 1 ? '' : 's') + ' · ' + notes + ' with notes' +
+    const sum = '<div class="allbm-sum">' + total + ' highlight' + (total === 1 ? '' : 's') + ' · ' + notes + ' with notes' +
       (q || allBmFilter !== 'all' ? ' · showing ' + shown : '') + '</div>';
     if (!groups.length) { allBmEls.list.innerHTML = sum + '<div class="empty-lib">No matches.</div>'; return; }
     allBmEls.list.innerHTML = sum + groups.map(({ b, bms }) => `
@@ -1447,7 +1808,7 @@
         <div class="bm-ghead" data-open="${b.id}">
           <div class="bm-gcover">${coverCache[b.id] ? `<img src="${coverCache[b.id]}" alt="">` : placeholderCover(b).replace('<div class="t">', '<div class="t" style="display:none">').replace('<div class="a">', '<div class="a" style="display:none">')}</div>
           <div><div class="bm-gtitle">${escapeHtml(b.title)}</div>
-            <div class="bm-gmeta">${bms.length} bookmark${bms.length === 1 ? '' : 's'}${b.author ? ' · ' + escapeHtml(b.author) : ''}</div></div>
+            <div class="bm-gmeta">${bms.length} highlight${bms.length === 1 ? '' : 's'}${b.author ? ' · ' + escapeHtml(b.author) : ''}</div></div>
         </div>
         ${bms.map(x => `
         <div class="bm-row" data-book="${b.id}" data-id="${x.id}">
@@ -1501,18 +1862,21 @@
     if (els.bookViewOverlay.classList.contains('show')) markBookView();
   }
   function markBookView() {
-    els.bookViewContent.querySelectorAll('.bv-word.bm, .bv-word.bmr').forEach(s => { s.classList.remove('bm', 'bmr', 'join'); delete s.dataset.bm; });
+    els.bookViewContent.querySelectorAll('.bv-word.bm, .bv-word.bmr, .bv-sp.bmr').forEach(s => { s.classList.remove('bm', 'bmr', 'join'); delete s.dataset.bm; });
     if (!currentBookId) return;
+    const all = els.bookViewContent.getElementsByClassName('bv-word');
     liveBms(currentBookId).forEach(b => {
-      const first = els.bookViewContent.querySelector('[data-wi="' + b.word + '"]');
-      if (first) { first.classList.add('bm'); first.dataset.bm = b.id; }
-      if (typeof b.end === 'number' && b.end > b.word) {
-        for (let i = b.word; i <= b.end; i++) {
-          const s = els.bookViewContent.querySelector('[data-wi="' + i + '"]');
-          if (s) { s.classList.add('bmr'); s.dataset.bm = b.id; if (i < b.end) s.classList.add('join'); }
-        }
+      const end = typeof b.end === 'number' ? b.end : sentenceEnd(b.word);
+      for (let i = b.word; i <= end; i++) {
+        const w = all[i];
+        if (!w || +w.dataset.wi !== i) continue;
+        w.classList.add('bmr'); w.dataset.bm = b.id;
+        if (i === b.word) w.classList.add('bm');
+        const sp = i < end && els.bookViewContent.querySelector('[data-sp="' + i + '"]');
+        if (sp) sp.classList.add('bmr');
       }
     });
+    if (typeof scrubRender === 'function') scrubRender();
   }
   els.chapterList.addEventListener('click', e => {
     const row = e.target.closest('.ch-row');
@@ -1520,6 +1884,7 @@
     jumpToWord(parseInt(row.dataset.w, 10)); canRewind = false;
     saveBookmark();
     els.chaptersOverlay.classList.remove('show');
+    if (pageOpen()) scrollPageTo(currentWord());
     toast(row.querySelector('.ch-title').textContent);
   });
 
@@ -1559,6 +1924,17 @@
   });
   // accent color applies to every theme, so changing it doesn't force Custom
   els.accentColor.addEventListener('input', () => { settings.accent = els.accentColor.value; applyTheme(); persistSettings(); });
+  document.getElementById('accentReset').addEventListener('click', () => { settings.accent = ''; applyTheme(); persistSettings(); });
+  document.getElementById('facePick').addEventListener('click', e => {
+    const b = e.target.closest('[data-face]'); if (!b) return;
+    settings.face = b.dataset.face; applyTheme(); persistSettings();
+  });
+  document.getElementById('pageSize').addEventListener('input', e => {
+    settings.pageSize = parseInt(e.target.value, 10); document.getElementById('pageSizeVal').textContent = settings.pageSize;
+    document.documentElement.style.setProperty('--page-size', settings.pageSize + 'px'); persistSettings();
+    if (pageOpen()) setTimeout(scrubRender, 50);
+  });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { wordFontCss = ''; renderWord(); });
 
   // tap the word area to play/pause (the only visible control in Pitch black while reading)
   // tap = play/pause; press and hold = bookmark without stopping
@@ -1575,7 +1951,7 @@
     stageEl.addEventListener('pointercancel', cancel);
     stageEl.addEventListener('pointermove', e => { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 12) cancel(); });
     stageEl.addEventListener('contextmenu', e => e.preventDefault());
-    stageEl.addEventListener('click', () => { if (held) { held = false; return; } playing ? stop() : play(); });
+    stageEl.addEventListener('click', () => { if (held) { held = false; return; } if (!playing && tsel) { tBar.reset(); clearTsel(); return; } playing ? stop() : play(); });
   })();
 
   let lastSave = 0;
@@ -1622,10 +1998,13 @@
     currentBookId = null;                          // block saves while building
     currentBookText = text;
     els.bookTitle.textContent = title;
+    document.getElementById('pvTitle').textContent = title;
+    lastChapIdx = -2;
     words = tokenize(text);
     buildParaEnds(text);
     if (!currentChapters) currentChapters = guessChapters(text);
     buildChunksFromWords(resumeAt);
+    drawChapterTicks();
     currentBookId = bookId;
     lsSet('rsvp_last_book', bookId);
     canRewind = resumeAt > 0;
@@ -1656,7 +2035,7 @@
     stop();
     currentChapters = meta.chapters && meta.chapters.length ? meta.chapters : null;
     loadBookText(id, meta.title, text, opts.quiet);
-    if (!opts.stay) els.libraryOverlay.classList.remove('show');
+    if (!opts.stay) { els.libraryOverlay.classList.remove('show'); if (lsGet('rsvp_mode', 'tempo') === 'page') openPageView(); }
   }
 
   function deleteBook(id) {
@@ -1682,7 +2061,7 @@
   function placeholderCover(b) {
     let h = 0; for (const ch of b.title) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const hue = h % 360;
-    return `<div class="cover-ph" style="background:linear-gradient(160deg,hsl(${hue},45%,38%),hsl(${(hue + 40) % 360},50%,22%))">
+    return `<div class="cover-ph" style="--h:${hue}">
       <div class="t">${escapeHtml(b.title)}</div><div class="a">${escapeHtml(b.author || '')}</div></div>`;
   }
 
@@ -1725,8 +2104,20 @@
     };
     const started = rows.filter(r => r.lastRead), fresh = rows.filter(r => !r.lastRead);
     const grid = list => '<div class="grid' + (libEditing ? ' editing' : '') + '">' + list.map(cardHTML).join('') + '</div>';
-    els.bookList.innerHTML =
-      (started.length ? '<div class="lib-section">Continue reading</div>' + grid(started) : '') +
+    const hero = !libEditing && started.length ? started[0] : null;
+    const heroHTML = r => {
+      const b = r.b, minsLeft = Math.round(b.wordCount * (1 - r.pct / 100) / wpm);
+      const tl = minsLeft >= 60 ? Math.floor(minsLeft / 60) + ' h ' + (minsLeft % 60) + ' min' : minsLeft + ' min';
+      return `<div class="hero" data-open="${b.id}">
+        <div class="cover" data-cover="${b.hasCover ? b.id : ''}">${coverCache[b.id] ? `<img src="${coverCache[b.id]}" alt="">` : placeholderCover(b)}</div>
+        <div class="hero-info"><div class="hero-k">Continue reading</div><div class="hero-t">${escapeHtml(b.title)}</div>
+          ${b.author ? `<div class="hero-a">${escapeHtml(b.author)}</div>` : ''}
+          <div class="book-prog"><div style="width:${r.pct}%"></div></div>
+          <div class="hero-m">${r.pct}% · ${tl} left</div></div></div>`;
+    };
+    const rest = hero ? started.slice(1) : started;
+    els.bookList.innerHTML = (hero ? heroHTML(hero) : '') +
+      (rest.length ? '<div class="lib-section">' + (hero ? 'Also reading' : 'Continue reading') + '</div>' + grid(rest) : '') +
       (fresh.length ? '<div class="lib-section">Not started</div>' + grid(fresh) : '');
 
     // load covers from storage without blocking the page
@@ -1749,9 +2140,10 @@
     const del = e.target.closest('[data-del]');
     if (del) {
       e.stopPropagation();
-      const b = getLibrary().find(x => x.id === del.dataset.del);
-      deleteBook(del.dataset.del);
-      if (b) toast('Removed "' + b.title + '".');
+      const id = del.dataset.del, b = getLibrary().find(x => x.id === id);
+      if (!b) return;
+      // removing also deletes its bookmarks, notes and cloud copy, so ask first
+      toastAction('Remove "' + b.title + '" and its notes?', 'Remove', () => { deleteBook(id); toast('Removed "' + b.title + '".'); });
       return;
     }
     const card = e.target.closest('[data-open]');
@@ -1761,14 +2153,15 @@
   const editLibBtn = document.getElementById('editLibBtn');
   editLibBtn.addEventListener('click', () => {
     libEditing = !libEditing;
-    editLibBtn.textContent = libEditing ? 'Finish' : 'Edit';
+    editLibBtn.textContent = libEditing ? 'Done' : 'Edit';
+    document.getElementById('editHint').style.display = libEditing ? '' : 'none';
     editLibBtn.classList.toggle('on', libEditing);
     renderBookList();
   });
   document.getElementById('pasteToggle').addEventListener('click', () => {
     document.getElementById('pasteWrap').classList.toggle('show');
   });
-  function resetLibEdit() { libEditing = false; editLibBtn.textContent = 'Edit'; editLibBtn.classList.remove('on'); }
+  function resetLibEdit() { libEditing = false; editLibBtn.textContent = 'Edit'; editLibBtn.classList.remove('on'); document.getElementById('editHint').style.display = 'none'; }
 
   function relTime(t) {
     const m = Math.round((Date.now() - t) / 60000);
@@ -1906,15 +2299,22 @@
 
   // Reads the book's own table of contents: EPUB3 nav document, or EPUB2 toc.ncx.
   // Returns Map(chapter file path -> chapter title), first entry per file wins.
+  // Reads the book's own table of contents (EPUB3 nav, else EPUB2 toc.ncx), in order.
+  // Each entry keeps its #anchor, so several chapters inside one file each land in the right place.
   async function readToc(zip, opfDoc, items, rootfilePath) {
-    const map = new Map();
-    const add = (basePath, href, label) => {
-      if (!href || !label) return;
-      const file = resolvePath(basePath, href.split('#')[0]);
-      label = label.replace(/\s+/g, ' ').trim();
-      if (label && !map.has(file)) { map.set(file, label); map.set(safeDecode(file), label); }
-    };
     const getFile = async p => { const f = zip.file(p) || zip.file(safeDecode(p)); return f ? f.async('string') : null; };
+    const collect = (basePath, pairs) => {
+      const out = [];
+      pairs.forEach(([href, label]) => {
+        if (!href) return;
+        label = (label || '').replace(/\s+/g, ' ').trim();
+        if (!label) return;
+        const [p, frag] = href.split('#');
+        out.push({ file: safeDecode(resolvePath(basePath, p)), frag: frag ? safeDecode(frag) : '', label });
+      });
+      return out;
+    };
+    let entries = [];
     try {
       const navItem = items.find(i => (i.getAttribute('properties') || '').split(/\s+/).includes('nav'));
       if (navItem) {
@@ -1924,10 +2324,10 @@
           const doc = new DOMParser().parseFromString(html, 'text/html');
           const navs = Array.from(doc.querySelectorAll('nav'));
           const tocNav = navs.find(n => /toc/.test(n.getAttribute('epub:type') || n.getAttribute('type') || n.getAttribute('role') || '')) || navs[0];
-          if (tocNav) tocNav.querySelectorAll('a[href]').forEach(a => add(navPath, a.getAttribute('href'), a.textContent));
+          if (tocNav) entries = collect(navPath, Array.from(tocNav.querySelectorAll('a[href]')).map(a => [a.getAttribute('href'), a.textContent]));
         }
       }
-      if (map.size < 2) {
+      if (entries.length < 2) {
         const spine = opfDoc.querySelector('spine');
         const ncxId = spine && spine.getAttribute('toc');
         const ncxItem = items.find(i => i.getAttribute('id') === ncxId) || items.find(i => /ncx/.test(i.getAttribute('media-type') || ''));
@@ -1936,16 +2336,17 @@
           const xml = await getFile(ncxPath);
           if (xml) {
             const doc = new DOMParser().parseFromString(xml, 'application/xml');
-            Array.from(doc.getElementsByTagName('navPoint')).forEach(np => {
-              const lbl = np.getElementsByTagName('text')[0];
-              const content = np.getElementsByTagName('content')[0];
-              if (lbl && content) add(ncxPath, content.getAttribute('src'), lbl.textContent);
+            const pairs = Array.from(doc.getElementsByTagName('navPoint')).map(np => {
+              const lbl = np.getElementsByTagName('text')[0], content = np.getElementsByTagName('content')[0];
+              return [content && content.getAttribute('src'), lbl && lbl.textContent];
             });
+            const ncxEntries = collect(ncxPath, pairs);
+            if (ncxEntries.length > entries.length) entries = ncxEntries;
           }
         }
       }
     } catch (e) { console.warn('TOC read failed', e); }
-    return map;
+    return entries;
   }
 
   async function parseEpub(file) {
@@ -1995,10 +2396,13 @@
     }
     const spineIds = Array.from(opfDoc.querySelectorAll('spine > itemref')).map(el => el.getAttribute('idref'));
 
-    const toc = await readToc(zip, opfDoc, items, rootfilePath);
-    const useToc = toc.size >= 2;
-    const chapters = [];
+    const tocEntries = await readToc(zip, opfDoc, items, rootfilePath);
+    const useToc = tocEntries.length >= 2;
+    const byFile = new Map();
+    tocEntries.forEach(e => { if (!byFile.has(e.file)) byFile.set(e.file, []); byFile.get(e.file).push(e); });
+    let chapters = [];
     let wordPos = 0;
+    const MARK = /\s*(\d+)\s*/g;
 
     let fullText = [];
     for (const id of spineIds) {
@@ -2012,20 +2416,50 @@
       if (!zfile) continue;
       const html = await zfile.async('string');
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      if (doc.body) {
-        const heading = doc.body.querySelector('h1, h2, h3');
-        const headingText = heading ? heading.textContent.replace(/\s+/g, ' ').trim() : '';
-        const paras = extractParagraphs(doc);
-        if (paras.length) {
-          const chunk = paras.join('\n\n');
-          let label = useToc ? (toc.get(path) || toc.get(safeDecode(path))) : headingText;
-          if (label && label.length > 90) label = label.slice(0, 87) + '…';
-          if (label) chapters.push({ t: label, w: wordPos });
-          fullText.push(chunk);
-          wordPos += tokenize(chunk).length;
+      if (!doc.body) continue;
+      const heading = doc.body.querySelector('h1, h2, h3');
+      const headingText = heading ? heading.textContent.replace(/\s+/g, ' ').trim() : '';
+      // drop an invisible marker where each TOC anchor sits, then find where it lands in the word stream
+      const entries = useToc ? (byFile.get(safeDecode(path)) || []) : [];
+      const marked = [];
+      entries.forEach(e => {
+        let el = null;
+        if (e.frag) { try { el = doc.getElementById(e.frag) || doc.getElementsByName(e.frag)[0] || null; } catch (x) {} }
+        if (el && el !== doc.body && el !== doc.documentElement) {
+          el.insertBefore(doc.createTextNode(' ' + marked.length + ' '), el.firstChild);
+          marked.push(e);
         }
-      }
+      });
+      const raw = extractParagraphs(doc);
+      const at = {};
+      let local = 0;
+      const paras = [];
+      raw.forEach(p => {
+        p.replace(MARK, (m, k, off) => { if (!(k in at)) at[k] = local + tokenize(p.slice(0, off).replace(MARK, ' ')).length; return m; });
+        const clean = p.replace(MARK, ' ').trim();
+        if (clean) { paras.push(clean); local += tokenize(clean).length; }
+      });
+      if (!paras.length) continue;
+      const chunk = paras.join('\n\n');
+      if (useToc) {
+        entries.forEach(e => {
+          const k = marked.indexOf(e);
+          chapters.push({ t: e.label, w: wordPos + (k >= 0 && at[k] !== undefined ? Math.min(at[k], local - 1) : 0) });
+        });
+      } else if (headingText) chapters.push({ t: headingText, w: wordPos });
+      fullText.push(chunk);
+      wordPos += local;
     }
+    // order by position; entries that start at the same word (e.g. "Part One" + "Chapter 1") become one
+    chapters.forEach(c => { if (c.t.length > 90) c.t = c.t.slice(0, 87) + '…'; });
+    chapters = chapters.map((c, n) => Object.assign(c, { n })).sort((a, b) => a.w - b.w || a.n - b.n);
+    const merged = [];
+    chapters.forEach(c => {
+      const prev = merged[merged.length - 1];
+      if (prev && prev.w === c.w) { if (prev.t !== c.t) prev.t = prev.t.length + c.t.length < 56 ? prev.t + ' · ' + c.t : c.t; }
+      else merged.push({ t: c.t, w: c.w });
+    });
+    chapters = merged;
     return { title, author, cover, chapters, text: fullText.join('\n\n') };
   }
 
@@ -2074,6 +2508,7 @@
         jumpToWord(parseInt(row.dataset.idx, 10)); canRewind = false;
         saveBookmark();
         els.chaptersOverlay.classList.remove('show');
+        if (pageOpen()) scrollPageTo(currentWord());
       });
     });
   }
@@ -2087,7 +2522,7 @@
       html += '<p>';
       // walk words and the gaps between them; a \u200B gap renders with no visible space
       p.replace(/[^\s\u200B]+|[\s\u200B]+/g, tok => {
-        if (/^[\s\u200B]+$/.test(tok)) { html += /\s/.test(tok) ? ' ' : ''; }
+        if (/^[\s\u200B]+$/.test(tok)) { html += /\s/.test(tok) ? (wi > 0 ? '<span class="bv-sp" data-sp="' + (wi - 1) + '"> </span>' : ' ') : ''; }
         else { html += '<span class="bv-word" data-wi="' + wi + '">' + escapeHtml(tok) + '</span>'; wi++; }
         return tok;
       });
@@ -2125,12 +2560,16 @@
   let sel = null;            // { a: anchor word, b: other end }
   let selDragging = false;
   function paintSel() {
-    els.bookViewContent.querySelectorAll('.bv-word.sel').forEach(s => s.classList.remove('sel', 'join'));
-    if (!sel) { selEls.bar.classList.remove('show'); return; }
+    els.bookViewContent.querySelectorAll('.sel').forEach(s => s.classList.remove('sel', 'join'));
+    selEls.bar.classList.add('show');
+    selEls.bar.classList.toggle('idle', !sel);
+    if (!sel) return;
     const a = Math.min(sel.a, sel.b), b = Math.max(sel.a, sel.b);
     for (let i = a; i <= b; i++) {
       const s = els.bookViewContent.querySelector('[data-wi="' + i + '"]');
-      if (s) { s.classList.add('sel'); if (i < b) s.classList.add('join'); }
+      if (s) s.classList.add('sel');
+      const sp = i < b && els.bookViewContent.querySelector('[data-sp="' + i + '"]');
+      if (sp) sp.classList.add('sel');
     }
     const n = b - a + 1;
     selEls.info.textContent = n === 1 ? 'Tap or drag to extend' : n + ' words';
@@ -2150,19 +2589,17 @@
     addPassageBookmark(a, b, { openNote: withNote });
     markBookView();
   }
-  document.getElementById('selCancel').addEventListener('click', endSel);
-  document.getElementById('selSave').addEventListener('click', () => saveSel(false));
-  document.getElementById('selNote').addEventListener('click', () => saveSel(true));
   (function () {
     let t = null, held = false, sx = 0, sy = 0;
     els.bookViewContent.addEventListener('pointerdown', e => {
-      const span = e.target.closest('.bv-word'); if (!span || sel) return;
+      const span = e.target.closest('.bv-word'); if (!span || (sel && sel.a !== sel.b)) return;
       held = false; sx = e.clientX; sy = e.clientY; clearTimeout(t);
       t = setTimeout(() => {
         held = true;
-        if (span.dataset.bm) { openNote(span.dataset.bm); return; }        // holding an existing bookmark opens its note
+        if (span.dataset.bm && !sel) { openNote(span.dataset.bm); return; }   // holding an existing bookmark opens its note
         const wi = parseInt(span.dataset.wi, 10);
-        sel = { a: wi, b: wi }; selDragging = true; paintSel();
+        if (sel && sel.a === sel.b) sel.b = wi; else sel = { a: wi, b: wi };
+        selDragging = true; paintSel();
         if (navigator.vibrate) navigator.vibrate(10);
       }, 500);
     });
@@ -2182,12 +2619,17 @@
     els.bookViewContent.addEventListener('touchend', () => { selDragging = false; });
     els.bookViewContent.addEventListener('contextmenu', e => e.preventDefault());
     els.bookViewContent.addEventListener('click', e => {
-      if (held) { held = false; e.stopImmediatePropagation(); return; }
-      if (sel) {                                                        // while selecting, a tap moves the end
-        e.stopImmediatePropagation();
-        const w = e.target.closest('.bv-word');
-        if (w) { sel.b = parseInt(w.dataset.wi, 10); paintSel(); }
-      }
+      e.stopImmediatePropagation();                                     // taps never jump away; the Tempo switch does that
+      if (held) { held = false; return; }
+      const w = e.target.closest('.bv-word');
+      pBar.reset();
+      if (!w) { if (sel) endSel(); return; }
+      const wi = parseInt(w.dataset.wi, 10);
+      if (!sel) sel = { a: wi, b: wi };                                 // first tap selects a word
+      else if (sel.a === sel.b && wi === sel.a) { endSel(); return; }   // tap it again to clear
+      else if (sel.a === sel.b) sel.b = wi;                             // second tap sets the end
+      else sel = { a: wi, b: wi };                                      // tap elsewhere starts over
+      paintSel();
     }, true);
   })();
   els.bookViewContent.addEventListener('click', (e) => {
@@ -2196,8 +2638,373 @@
     stop();
     jumpToWord(parseInt(span.dataset.wi, 10)); canRewind = false;
     saveBookmark();
+    lsSet('rsvp_mode', 'tempo');
     els.bookViewOverlay.classList.remove('show');
   });
+
+
+  // ======================= TEMPO ⇄ PAGE, PAUSED SELECTION, ASK =======================
+  var tsel = null, tselDrag = false, pvScrolled = false;
+  function pageOpen() { return els.bookViewOverlay.classList.contains('show'); }
+  function openPageView() { if (words.length && currentBookId) els.bookViewBtn.click(); }
+  function scrollPageTo(wi) {
+    els.bookViewContent.querySelectorAll('.bv-word.current').forEach(x => x.classList.remove('current'));
+    const span = els.bookViewContent.querySelector('[data-wi="' + wi + '"]');
+    if (span) { span.classList.add('current'); span.scrollIntoView({ block: 'center' }); }
+    pvScrolled = false;
+  }
+  function wordAtPageTop() {
+    const r = els.bookViewContent.getBoundingClientRect();
+    for (let y = r.top + 16; y < r.top + 260; y += 10) {
+      for (const x of [r.left + 40, r.left + r.width / 2]) {
+        const el = document.elementFromPoint(x, y), w = el && el.closest && el.closest('.bv-word');
+        if (w && els.bookViewContent.contains(w)) return parseInt(w.dataset.wi, 10);
+      }
+    }
+    return null;
+  }
+  // leave Page view; if you scrolled, Tempo picks up from the top of what you were looking at
+  function closePageView(toTempo) {
+    if (toTempo && sel) {                                   // something selected: Tempo starts right there
+      jumpToWord(Math.min(sel.a, sel.b)); canRewind = false; saveBookmark();
+    } else if (pvScrolled) {
+      const wi = wordAtPageTop();
+      if (wi !== null) { jumpToWord(sentenceStart(wi)); canRewind = false; saveBookmark(); }
+    }
+    if (toTempo) lsSet('rsvp_mode', 'tempo');
+    if (typeof sel !== 'undefined' && sel) endSel();
+    els.bookViewOverlay.classList.remove('show');
+  }
+  els.bookViewBtn.addEventListener('click', () => { if (words.length) { lsSet('rsvp_mode', 'page'); pvScrolled = false; paintSel(); } });
+  document.getElementById('selBar').addEventListener('click', e => {
+    if (!document.getElementById('selBar').classList.contains('idle')) return;
+    e.stopImmediatePropagation();
+    toast('Tap a word in the text first, then tap another to extend');
+  }, true);
+  ['touchmove', 'wheel'].forEach(ev => els.bookViewContent.addEventListener(ev, () => { pvScrolled = true; }, { passive: true }));
+  // reading in Page view moves your place: a moment after you stop scrolling, the top line becomes "where you left off"
+  let pvSaveT = null;
+  els.bookViewContent.addEventListener('scroll', () => {
+    if (!pvScrolled) return;
+    clearTimeout(pvSaveT);
+    pvSaveT = setTimeout(() => {
+      if (!pageOpen()) return;
+      const wi = wordAtPageTop();
+      if (wi !== null && wi !== currentWord()) { jumpToWord(wi); canRewind = false; saveBookmark(); }
+    }, 700);
+  }, { passive: true });
+
+  // the paused sentence floats just above the controls, so the word itself stays put in the middle of the screen
+  (function () {
+    const bottom = document.querySelector('.bottom');
+    const setH = () => document.documentElement.style.setProperty('--bottom-h', Math.max(0, window.innerHeight - bottom.getBoundingClientRect().top) + 'px');
+    setH();
+    if (window.ResizeObserver) new ResizeObserver(setH).observe(bottom);
+    window.addEventListener('resize', setH);
+  })();
+
+  // ---- selection bar: Highlight on the left (turns into "Add note" right after), Ask on its own on the right ----
+  function makeBar(barId, hlId, askId, getRange, clear) {
+    const bar = document.getElementById(barId), hl = document.getElementById(hlId);
+    let savedId = null, t = null;
+    function reset() { savedId = null; clearTimeout(t); bar.classList.remove('saved'); }
+    hl.addEventListener('click', () => {
+      if (savedId) { const id = savedId; reset(); clear(); openNote(id); return; }
+      const r = getRange(); if (!r) return;
+      const bm = addPassageBookmark(r[0], r[1], { quiet: true });
+      if (!bm) return;
+      savedId = bm.id; bar.classList.add('saved');
+      if (navigator.vibrate) navigator.vibrate(8);
+      t = setTimeout(() => { reset(); clear(); }, 4000);
+    });
+    document.getElementById(askId).addEventListener('click', () => {
+      const r = getRange(); if (!r) return;
+      reset(); clear(); Ask.open(r[0], r[1]);
+    });
+    return { reset };
+  }
+  var tBar = makeBar('tSelBar', 'tHl', 'tAsk', () => tsel ? [Math.min(tsel.a, tsel.b), Math.max(tsel.a, tsel.b)] : null, () => clearTsel());
+  var pBar = makeBar('selBar', 'pHl', 'pAsk', () => sel ? [Math.min(sel.a, sel.b), Math.max(sel.a, sel.b)] : null, () => { if (sel) endSel(); });
+
+  // ---- bookmark the spot you paused on ----
+  document.getElementById('ppMark').addEventListener('click', () => addBookmarkHere());
+
+  // ---- one-time tips ----
+  function tipOnce(key, html, page) {
+    if (lsGet(key, false)) return;
+    const c = document.getElementById('tipCard');
+    document.getElementById('tipText').innerHTML = html;
+    c.classList.toggle('page', !!page);
+    c.classList.add('show');
+    document.getElementById('tipOk').onclick = () => { c.classList.remove('show'); lsSet(key, true); };
+  }
+  function maybeTempoTip() {
+    if (playing || !currentBookId || !words.length || document.querySelector('.overlay.show')) return;
+    tipOnce('rsvp_tip_tempo', '<b>Paused.</b> Tap words in the sentence to select them. <b>Highlight</b> saves them (tap <b>Add note</b> right after to write about it), <b>Ask</b> explains them. ' +
+      '<b>Highlight sentence</b> saves the line you\'re on. The list icon at the top has chapters, highlights and search.');
+  }
+  els.bookViewBtn.addEventListener('click', () => setTimeout(() => {
+    if (pageOpen()) tipOnce('rsvp_tip_page', '<b>Tap a word</b> to select it, then tap another to extend. <b>Highlight</b> saves it, then <b>Add note</b> if you want; <b>Ask</b> explains it. ' +
+      'Your place follows what you read here. <b>Tempo</b> picks up from the top of the page, or from your selection.', true);
+  }, 400));
+  document.getElementById('pvTempoBtn').addEventListener('click', () => closePageView(true));
+  document.getElementById('pvLibBtn').addEventListener('click', () => { closePageView(false); els.libraryBtn.click(); });
+  document.getElementById('pvContentsBtn').addEventListener('click', () => els.chaptersBtn.click());
+  document.getElementById('pvSettingsBtn').addEventListener('click', () => openSettings());
+  document.getElementById('libSettingsBtn').addEventListener('click', () => openSettings());
+  document.getElementById('libDoneBtn').addEventListener('click', () => { if (lsGet('rsvp_mode', 'tempo') === 'page') setTimeout(openPageView, 0); });
+
+  // ---- paused: the sentence you're in, tap or drag to select ----
+  function renderPause() {
+    const box = document.getElementById('ppText');
+    if (!box) return;
+    const show = !playing && !!currentBookId && words.length > 0;
+    document.body.classList.toggle('paused-ui', show);
+    if (!show) return;
+    const cw = currentWord(), s0 = sentenceStart(cw);
+    let st = s0;
+    if (cw - s0 < 3 && s0 > 0) st = sentenceStart(s0 - 1);
+    let en = cw;
+    while (en < words.length - 1 && !sentLen[en] && en - st < 60) en++;
+    while (en - st < 22 && en < words.length - 1) {                 // short sentence or a heading: show the next one too
+      en++; while (en < words.length - 1 && !sentLen[en] && en - st < 60) en++;
+    }
+    if (tsel) { st = Math.min(st, tsel.a, tsel.b); en = Math.max(en, tsel.a, tsel.b); }
+    let html = st > 0 ? '… ' : '';
+    for (let i = st; i <= en; i++) {
+      html += '<span class="w' + (i === cw ? ' cur' : '') + '" data-wi="' + i + '">' + escapeHtml(words[i]) + '</span>';
+      if (i < en) html += /[—–]$/.test(words[i]) ? '' : '<span class="sp" data-sp="' + i + '"> </span>';
+    }
+    box.innerHTML = html + (en < words.length - 1 && !sentLen[en] ? ' …' : '');
+    paintTsel();
+  }
+  function paintTsel() {
+    const box = document.getElementById('ppText');
+    box.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
+    const bar = document.getElementById('tSelBar');
+    if (!tsel) { bar.classList.remove('show'); document.body.classList.remove('tsel'); return; }
+    const a = Math.min(tsel.a, tsel.b), b = Math.max(tsel.a, tsel.b);
+    for (let i = a; i <= b; i++) {
+      const x = box.querySelector('[data-wi="' + i + '"]'), sp = i < b && box.querySelector('[data-sp="' + i + '"]');
+      if (x) x.classList.add('sel');
+      if (sp) sp.classList.add('sel');
+    }
+    bar.classList.add('show'); document.body.classList.add('tsel');
+  }
+  function clearTsel() { tsel = null; tselDrag = false; if (document.getElementById('ppText')) paintTsel(); }
+  (function () {
+    const box = document.getElementById('ppText');
+    const wiAt = (x, y) => { const el = document.elementFromPoint(x, y), w = el && el.closest && el.closest('.w'); return w && box.contains(w) ? parseInt(w.dataset.wi, 10) : null; };
+    box.addEventListener('pointerdown', e => {
+      tBar.reset();
+      const w = e.target.closest('.w'); if (!w) { if (tsel) clearTsel(); return; }
+      e.preventDefault();
+      const wi = parseInt(w.dataset.wi, 10);
+      if (tsel && tsel.a === tsel.b && wi !== tsel.a) tsel.b = wi;      // second tap sets the end
+      else tsel = { a: wi, b: wi };
+      tselDrag = true; paintTsel();
+      if (navigator.vibrate) navigator.vibrate(8);
+    });
+    box.addEventListener('pointermove', e => {
+      if (!tselDrag || !tsel) return;
+      const wi = wiAt(e.clientX, e.clientY);
+      if (wi !== null && wi !== tsel.b) { tsel.b = wi; paintTsel(); }
+    });
+    ['pointerup', 'pointercancel'].forEach(ev => box.addEventListener(ev, () => { tselDrag = false; }));
+    box.addEventListener('touchmove', e => {
+      if (!tselDrag || !tsel) return;
+      e.preventDefault();
+      const t = e.touches[0], wi = wiAt(t.clientX, t.clientY);
+      if (wi !== null && wi !== tsel.b) { tsel.b = wi; paintTsel(); }
+    }, { passive: false });
+    box.addEventListener('contextmenu', e => e.preventDefault());
+    const range = () => [Math.min(tsel.a, tsel.b), Math.max(tsel.a, tsel.b)];
+  })();
+
+  // ---- Ask: explain a word or passage using the surrounding text (and the web when needed) ----
+  var Ask = (function () {
+    const $ = id => document.getElementById(id);
+    let st = null;
+    function fmt(t) {
+      return t.trim().split(/\n{2,}/).map(p => '<p>' + escapeHtml(p).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>') + '</p>').join('');
+    }
+    function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
+    function render() {
+      $('askThread').innerHTML = st.turns.map((t, n) => `<div class="ask-turn">
+        ${n ? `<div class="ask-q">${escapeHtml(t.q)}</div>` : ''}
+        ${t.err ? `<div class="ask-err">${escapeHtml(t.err)}</div>`
+          : t.a === null ? '<div class="ask-wait"><div class="spinner"></div>Reading the passage…</div>'
+          : `<div class="ask-a">${fmt(t.a)}</div><div class="ask-src"><span>From the chapter</span>${(t.sources || []).slice(0, 4).map(x =>
+              `<a href="${escapeHtml(x.url)}" target="_blank" rel="noopener">${escapeHtml(host(x.url))}</a>`).join('')}</div>`}
+      </div>`).join('');
+      const th = $('askThread'); th.scrollTop = th.scrollHeight;
+    }
+    async function send(q) {
+      const turn = { q, a: null, err: null, sources: [] };
+      st.turns.push(turn); render();
+      try {
+        const r = await Sync.ask({
+          book: st.title, author: st.author, chapter: st.chapter, selection: st.selection, context: st.context, question: q,
+          history: st.turns.filter(t => t !== turn && t.a).map(t => ({ q: t.q, a: t.a }))
+        });
+        turn.a = (r && r.answer) || 'No answer came back. Try asking again.';
+        turn.sources = (r && r.sources) || [];
+      } catch (e) { turn.err = (e && e.message) || String(e); }
+      if (st && st.turns.includes(turn)) render();
+    }
+    function open(a, b) {
+      if (a > b) [a, b] = [b, a];
+      if (playing) stop();
+      const meta = getLibrary().find(x => x.id === currentBookId) || {};
+      const ci = chapterIndexAt(a), clean = t => t.replace(/​/g, '').replace(/([—–]) /g, '$1');
+      const n = b - a + 1;
+      st = { a, b, title: meta.title || els.bookTitle.textContent, author: meta.author || '', chapter: ci >= 0 ? currentChapters[ci].t : '',
+             selection: clean(words.slice(a, a + Math.min(n, 120)).join(' ')) + (n > 120 ? '…' : ''),
+             context: clean(words.slice(Math.max(0, a - 350), Math.min(words.length, b + 151)).join(' ')), turns: [] };
+      $('askQuote').textContent = '“' + (st.selection.length > 240 ? st.selection.slice(0, 237) + '…' : st.selection) + '”';
+      $('askWhere').textContent = (st.chapter ? st.chapter + ' · ' : '') + st.title;
+      $('askInput').value = '';
+      $('askOverlay').classList.add('show');
+      send(n === 1 ? 'What does this word mean here?' : 'What does this mean here?');
+    }
+    function close() { $('askOverlay').classList.remove('show'); $('askInput').blur(); }
+    $('askForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const q = $('askInput').value.trim(); if (!q || !st) return;
+      $('askInput').value = ''; send(q);
+    });
+    $('askClose').addEventListener('click', close);
+    $('askBack').addEventListener('click', close);
+    $('askSave').addEventListener('click', () => {
+      if (!st) return;
+      const done = st.turns.filter(t => t.a);
+      if (!done.length) { toast('Wait for the answer first'); return; }
+      const text = done.map((t, n) => (n ? 'Q: ' + t.q + '\n' : '') + t.a.trim() +
+        (t.sources && t.sources.length ? '\nSources: ' + t.sources.slice(0, 4).map(x => x.url).join(' ') : '')).join('\n\n');
+      const bm = addPassageBookmark(st.a, st.b, { quiet: true });
+      if (!bm) return;
+      const cur = getBms(currentBookId).find(x => x.id === bm.id) || bm;
+      putBm(currentBookId, Object.assign({}, cur, { note: (cur.note ? cur.note + '\n\n' : '') + text, updatedAt: Date.now() }));
+      toast('Saved to your notes');
+      close();
+    });
+    return { open };
+  })();
+
+  // ---- rescan chapters from the original EPUB ----
+  document.getElementById('rescanBtn').addEventListener('click', async () => {
+    const id = currentBookId, lib = getLibrary(), meta = lib.find(b => b.id === id);
+    if (!meta) return;
+    let buf = null;
+    try { buf = await idbGet('epub_' + id); } catch (e) {}
+    if (!buf && meta.hasEpub && Sync && Sync.fetchEpub) {
+      toast('Getting the EPUB from your cloud backup…');
+      try { buf = await Sync.fetchEpub(id); } catch (e) { console.warn(e); }
+    }
+    if (!buf) { toast('This book’s original EPUB isn’t saved. Remove the book and add the EPUB again to rescan (its highlights would be lost).', true); return; }
+    try {
+      const r = await parseEpub(new Blob([buf]));
+      const n = tokenize(r.text).length;
+      let ch = r.chapters;
+      if (!ch.length) { toast('This EPUB has no usable table of contents.', true); return; }
+      if (n && n !== words.length) ch = ch.map(c => ({ t: c.t, w: Math.min(words.length - 1, Math.round(c.w * words.length / n)) }));
+      meta.chapters = ch; saveLibrary(lib);
+      currentChapters = ch; lastChapIdx = -2; updateChapLine(); drawChapterTicks(); renderChapters();
+      if (Sync && Sync.updateChapters) Sync.updateChapters(id, ch);
+      toast('Found ' + ch.length + ' chapters');
+    } catch (e) { console.warn(e); toast('Couldn’t read the saved EPUB for this book. Remove it and add the EPUB again to rescan.', true); }
+  });
+
+
+  // ======================= PAGE VIEW SCRUBBER =======================
+  var scrubState = { H: 0, ticks: [], marks: [], active: false, y: 0, hideT: null };
+  function scrubRender() {
+    const rail = document.getElementById('scrub');
+    if (!rail || !pageOpen()) return;
+    const c = els.bookViewContent;
+    rail.style.top = (c.offsetTop + 8) + 'px';
+    const H = scrubState.H = rail.clientHeight, total = c.scrollHeight || 1;
+    const all = c.getElementsByClassName('bv-word');
+    const yOf = wi => { const w = all[wi]; return w && +w.dataset.wi === wi ? w.offsetTop / total * H : null; };
+    let html = '';
+    scrubState.ticks = []; scrubState.marks = [];
+    (currentChapters || []).forEach(ch => { const y = yOf(ch.w); if (y === null) return; scrubState.ticks.push({ y, t: ch.t, w: ch.w }); html += '<i class="s-tick" style="top:' + y.toFixed(1) + 'px"></i>'; });
+    if (currentBookId) liveBms(currentBookId).forEach(b => { const y = yOf(b.word); if (y === null) return; scrubState.marks.push({ y, b }); html += '<i class="s-mark' + (b.note ? ' note' : '') + '" style="top:' + y.toFixed(1) + 'px"></i>'; });
+    const box = document.getElementById('scrubMarks');
+    box.innerHTML = html;
+    box.querySelectorAll('.s-tick').forEach((el, k) => scrubState.ticks[k].el = el);
+    box.querySelectorAll('.s-mark').forEach((el, k) => scrubState.marks[k].el = el);
+    scrubThumb();
+  }
+  function scrubThumb() {
+    const c = els.bookViewContent, total = c.scrollHeight || 1, H = scrubState.H, t = document.getElementById('scrubThumb');
+    if (!t || !H) return;
+    const h = Math.max(18, c.clientHeight / total * H);
+    t.style.height = h + 'px';
+    t.style.top = Math.min(H - h, c.scrollTop / total * H) + 'px';
+    document.getElementById('scrub').setAttribute('aria-valuenow', Math.round(c.scrollTop / Math.max(1, total - c.clientHeight) * 100));
+  }
+  function scrubMagnify(y) {
+    const SIG = 30;
+    scrubState.ticks.forEach(t => { const d = t.y - y, s = y === null ? 0 : Math.exp(-d * d / (2 * SIG * SIG)); t.el.style.transform = s > .01 ? 'translateY(-50%) scaleX(' + (1 + s * 2.4) + ')' : ''; });
+    scrubState.marks.forEach(m => { const d = m.y - y, s = y === null ? 0 : Math.exp(-d * d / (2 * SIG * SIG)); m.el.style.transform = s > .01 ? 'translate(' + (s * 12) + 'px, -50%) scale(' + (1 + s * 1.5) + ')' : ''; });
+  }
+  function scrubNearest(y) {
+    let best = null, bd = 16;
+    scrubState.marks.forEach(m => { const d = Math.abs(m.y - y); if (d < bd) { bd = d; best = m; } });
+    return best;
+  }
+  function scrubLabel(y, sticky) {
+    const lab = document.getElementById('scrubLabel'), H = scrubState.H;
+    let ch = null; scrubState.ticks.forEach(t => { if (t.y <= y + 1) ch = t; });
+    const near = scrubNearest(y);
+    const pct = Math.round(y / Math.max(1, H) * 100);
+    let html = '<span>' + escapeHtml(ch ? ch.t : 'Start') + '</span> <span class="pct">· ' + pct + '%</span>';
+    if (near) html += '<span class="q">' + escapeHtml(near.b.note ? near.b.note.split('\n')[0] : '“' + near.b.snippet + '”') + '</span>';
+    lab.innerHTML = html;
+    lab.style.top = Math.max(22, Math.min(H - 22, near && sticky ? near.y : y)) + 'px';
+    lab.classList.add('show');
+  }
+  function scrubTo(clientY) {
+    const rail = document.getElementById('scrub'), r = rail.getBoundingClientRect(), H = scrubState.H;
+    const y = Math.max(0, Math.min(H, clientY - r.top));
+    scrubState.y = y;
+    const c = els.bookViewContent;
+    c.scrollTop = y / H * c.scrollHeight - c.clientHeight / 2;
+    pvScrolled = true;
+    scrubMagnify(y); scrubLabel(y);
+  }
+  (function () {
+    const rail = document.getElementById('scrub');
+    rail.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      try { rail.setPointerCapture(e.pointerId); } catch (x) {}
+      clearTimeout(scrubState.hideT);
+      scrubState.active = true; rail.classList.add('active');
+      scrubTo(e.clientY);
+    });
+    rail.addEventListener('pointermove', e => { if (scrubState.active) scrubTo(e.clientY); });
+    const end = () => {
+      if (!scrubState.active) return;
+      scrubState.active = false; rail.classList.remove('active');
+      const near = scrubNearest(scrubState.y);
+      if (near) {                                           // let go on a mark: land right on that highlight
+        const w = els.bookViewContent.getElementsByClassName('bv-word')[near.b.word];
+        if (w) w.scrollIntoView({ block: 'center' });
+        scrubLabel(near.y, true);
+      }
+      scrubMagnify(null);
+      scrubState.hideT = setTimeout(() => document.getElementById('scrubLabel').classList.remove('show'), near ? 2200 : 500);
+    };
+    rail.addEventListener('pointerup', end);
+    rail.addEventListener('pointercancel', end);
+    rail.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+    let raf = 0;
+    els.bookViewContent.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; scrubThumb(); }); }, { passive: true });
+    window.addEventListener('resize', () => { if (pageOpen()) setTimeout(scrubRender, 100); });
+    els.bookViewBtn.addEventListener('click', () => setTimeout(scrubRender, 80));
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (pageOpen()) scrubRender(); });
+  })();
 
   // ======================= CLOUD SYNC (Supabase) =======================
   // Local storage stays the source the app reads from, so everything works offline.
@@ -2207,7 +3014,9 @@
     const enabled = !!(cfg.supabaseUrl && cfg.supabaseKey && window.supabase && window.supabase.createClient);
     const $ = id => document.getElementById(id);
     const acctBtn = $('acctBtn');
-    const api = { enabled, queueProgress() {}, syncSoon() {}, deleteRemote() {}, canDownload: () => false, fetchText: async () => '' };
+    const api = { enabled, queueProgress() {}, syncSoon() {}, deleteRemote() {}, canDownload: () => false, fetchText: async () => '',
+                  fetchEpub: async () => null, updateChapters() {},
+                  ask: async () => { throw new Error('Ask needs your Supabase connection (config.js) to be set up.'); } };
     let bmMissing = false, bmNoEnd = false;
     if (!enabled) return api;
 
@@ -2537,7 +3346,27 @@
     window.addEventListener('online', () => { if (user) syncNow(); });
     window.addEventListener('offline', () => { if (user) setState('offline'); });
 
-    Object.assign(api, {
+    async function ask(payload) {
+      if (!user) throw new Error('Sign in first (Library → Sign in) to use Ask.');
+      if (!online()) throw new Error('You’re offline. Ask needs an internet connection.');
+      const { data, error } = await sb.functions.invoke('ask', { body: payload });
+      if (error) {
+        let m = error.message || String(error);
+        try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) {}
+        if (/not found|404/i.test(m)) m = 'The Ask function isn’t set up in Supabase yet.';
+        else if (/failed to send|fetch/i.test(m)) m = 'Couldn’t reach Ask. Check your connection and try again.';
+        throw new Error(m);
+      }
+      if (data && data.error) throw new Error(data.error);
+      return data;
+    }
+    async function fetchEpub(id) { if (!user) return null; const b = await get(path(id, 'epub')); return await b.arrayBuffer(); }
+    async function updateChapters(id, chapters) {
+      if (!user || !online()) return;
+      const { error } = await sb.from('books').update({ chapters }).eq('id', id);
+      if (error) console.warn('chapter sync failed', error);
+    }
+    Object.assign(api, { ask, fetchEpub, updateChapters,
       queueProgress, syncSoon, deleteRemote, fetchText, syncNow, flushProgress,
       canDownload: meta => !!(user && meta && meta.synced && online()),
       _debug: () => ({ user, state, pending: Array.from(pending.entries()), pendingDeletes })
