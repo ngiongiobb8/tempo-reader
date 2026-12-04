@@ -274,7 +274,7 @@
 
   /* Pitch black: no chrome around the word, ever */
   body.minimal .stage { background: transparent; border-color: transparent; }
-  body.minimal .guide, body.minimal .center-mark { opacity: 0; }
+  body.minimal .guide { opacity: 0; }
   /* ...and the controls fade away completely while reading */
   body.minimal.playing .topbar,
   body.minimal.playing .bottom,
@@ -570,7 +570,6 @@
   .center-mark { top: 14%; bottom: 14%; width: 1px; opacity: .55;
     background: linear-gradient(to bottom, var(--accent) 0 14px, transparent 14px calc(100% - 14px), var(--accent) calc(100% - 14px) 100%); }
   .row { font-family: var(--word-font); font-weight: var(--word-weight); }
-  body.minimal .center-mark { opacity: 0; }
 
   /* paused: the sentence around the word, ready to select */
   .pause-panel { position: fixed; left: 0; right: 0; bottom: var(--bottom-h, 150px); z-index: 5; background: var(--bg); display: block; visibility: hidden; opacity: 0; transition: opacity .2s ease; width: 100%; max-width: 640px; margin: 0 auto; box-sizing: border-box; padding: 16px 26px 4px; }
@@ -911,6 +910,9 @@
   .pause-panel::before { width: 36px; height: 4px; border-radius: 2px; margin: 0 auto 14px; background: var(--border); }
   @keyframes armpop { 0% { transform: scale(1); } 45% { transform: scale(1.14); } 100% { transform: scale(1); } }
   .w.arm, .bv-word.arm { display: inline-block; animation: armpop .28s ease-out; }
+  body.no-ticks .center-mark { opacity: 0 !important; }
+  .stage.blinking .center-mark { opacity: 0 !important; }
+  [data-theme="dark"] .center-mark { opacity: .75; }
 </style>
 </head>
 <body>
@@ -1007,6 +1009,7 @@
       <div class="set-row step-row"><span class="set-l">Font size</span><span class="set-v"><span id="fontVal">44</span> px</span><div class="pm"><button type="button" data-d="-1" aria-label="Decrease font size"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" data-d="1" aria-label="Increase font size"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div><input type="range" id="fontSize" min="22" max="84" step="2" value="44" hidden></div>
       <div class="set-row"><span class="set-l">Word font</span><div class="facepick" id="facePick"><button type="button" data-face="serif" class="f-serif">Serif</button><button type="button" data-face="sans" class="f-sans">Sans</button><button type="button" data-face="mono" class="f-mono">Mono</button></div></div>
       <div class="set-row"><span class="set-l">Highlight center letter</span><label class="switch"><input type="checkbox" id="orpToggle" checked><span class="pill"></span></label></div>
+      <div class="set-row"><span class="set-l">Focus lines above and below</span><label class="switch"><input type="checkbox" id="tickToggle" checked><span class="pill"></span></label></div>
 
       <div class="set-grp">Pacing</div>
       <div class="set-row step-row"><span class="set-l">Sentence-end pause</span><span class="set-v"><span id="punctVal">1.6×</span></span><div class="pm"><button type="button" data-d="-1" aria-label="Decrease sentence-end pause"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button type="button" data-d="1" aria-label="Increase sentence-end pause"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div><input type="range" id="punctMult" min="10" max="30" step="1" value="16" hidden></div>
@@ -1302,7 +1305,7 @@
   let settings = Object.assign({
     wpm: 250, chunk: 1, font: 44, punct: 16, orp: true,
     para: 25, longWords: true, rewind: 0, ramp: true, blink: false, blinkMin: 5, hideUi: true,
-    theme: 'paper', bg: '#F5F1E8', text: '#1F1B16', accent: '', face: 'serif', pageSize: 18, hardLevel: 'rare', hardTime: true, v: 3
+    theme: 'paper', bg: '#F5F1E8', text: '#1F1B16', accent: '', face: 'serif', pageSize: 18, hardLevel: 'rare', hardTime: true, ticks: true, v: 3
   }, savedSettings || {});
   // one-time: v2 made "rewind when resuming" and "blink breaks" off by default — apply that to saved settings too
   if (savedSettings && !(savedSettings.v >= 2)) {
@@ -1337,6 +1340,8 @@
     els.bgColor.value = settings.bg; els.textColor.value = settings.text;
     document.querySelectorAll('#hardPick button').forEach(b => b.classList.toggle('on', b.dataset.hard === (settings.hardLevel || 'rare')));
     document.getElementById('hardTimeToggle').checked = settings.hardTime !== false;
+    document.getElementById('tickToggle').checked = settings.ticks !== false;
+    document.body.classList.toggle('no-ticks', settings.ticks === false);
     const ps = document.getElementById('pageSize'); ps.value = settings.pageSize || 18; document.getElementById('pageSizeVal').textContent = ps.value;
     applyTheme();
     document.querySelectorAll('input[type="range"]').forEach(updateFill);
@@ -2130,6 +2135,7 @@
     HardWords.rebuild(); renderPause(); persistSettings();
   });
   document.getElementById('hardTimeToggle').addEventListener('change', e => { settings.hardTime = e.target.checked; persistSettings(); });
+  document.getElementById('tickToggle').addEventListener('change', e => { settings.ticks = e.target.checked; document.body.classList.toggle('no-ticks', !settings.ticks); persistSettings(); });
   document.getElementById('facePick').addEventListener('click', e => {
     const b = e.target.closest('[data-face]'); if (!b) return;
     settings.face = b.dataset.face; applyTheme(); persistSettings();
