@@ -936,9 +936,9 @@
     background: linear-gradient(to right, var(--bg) 0, var(--bg) 76%, transparent 100%); font-family: var(--sans);
     transform: translateX(-100%); opacity: 0; pointer-events: none; transition: transform .26s cubic-bezier(.2,.8,.2,1), opacity .2s ease;
     touch-action: none; -webkit-user-select: none; user-select: none; }
-  #bookViewOverlay .sheet.tall > .bmap-shade { position: absolute; inset: 0; width: auto; max-width: none; margin: 0; padding: 0; z-index: 5; display: none; }
+  #bookViewOverlay .sheet.tall > .bmap-shade { cursor: pointer; position: absolute; inset: 0; width: auto; max-width: none; margin: 0; padding: 0; z-index: 5; display: none; }
   .map-open > .bmap { transform: none !important; opacity: 1 !important; pointer-events: auto !important; }
-  .map-open > .bmap-shade { display: block !important; }
+  .map-open > .bmap-shade, .shade-hold > .bmap-shade { display: block !important; }
   .map-open > .book-content { transform: translateX(min(230px, 60vw)); opacity: .3; }
   #bookViewOverlay .sheet.tall > .book-content { transition: transform .26s cubic-bezier(.2,.8,.2,1), opacity .2s ease; }
   .map-open > .scrub { opacity: 0; }   /* stays live underneath so a slide-out drag keeps going */
@@ -2945,6 +2945,7 @@
   }
   // leave Page view; if you scrolled, Tempo picks up from the top of what you were looking at
   function closePageView(toTempo) {
+    if (window.TempoBookMap) window.TempoBookMap.close();
     if (toTempo && sel) {                                   // something selected: Tempo starts right there
       jumpToWord(Math.min(sel.a, sel.b)); canRewind = false; saveBookmark();
     } else if (pvScrolled) {
@@ -3637,6 +3638,8 @@
       function place() {
         const r = rail.getBoundingClientRect(), hr = map.parentElement.getBoundingClientRect();
         map.style.top = (r.top - hr.top) + 'px'; map.style.height = r.height + 'px';
+        const sh = document.getElementById('bmapShade');       // the shade covers only the page, never the top bar,
+        sh.style.top = els.bookViewContent.offsetTop + 'px';  // so Tempo, Library and the rest stay one tap away
       }
       function doOpen(fromSwipe) {
         if (!words.length) return;
@@ -3649,7 +3652,12 @@
       }
       function close() {
         open = false; scrubbing = false;
-        map.parentElement.classList.remove('map-open');
+        if (scrubState.active) { scrubState.active = false; rail.classList.remove('active'); }
+        viaMap = false;
+        const sh = map.parentElement;
+        sh.classList.remove('map-open');
+        sh.classList.add('shade-hold');                     // keep catching taps for a moment, so the closing tap can't land on a word
+        clearTimeout(close.t); close.t = setTimeout(() => sh.classList.remove('shade-hold'), 250);
         setTimeout(() => { if (!open) list.innerHTML = ''; }, 260);
       }
       function render(f, isScrub) {
@@ -3705,7 +3713,7 @@
       map.addEventListener('pointermove', e => {
         if (!mp) return;
         const dx = e.clientX - mp.x, dy = e.clientY - mp.y;
-        if (!mp.drag && dx < -24 && Math.abs(dx) > Math.abs(dy)) { mp = null; close(); return; }
+        if (!mp.drag && dx < -24 && Math.abs(dx) > Math.abs(dy) * .8) { mp = null; close(); return; }
         if (!mp.drag && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
           mp.drag = true; viaMap = true; mapMoved = 0;
           lastF = e.clientY; lastT = performance.now(); cur = thumbMid();
@@ -3731,11 +3739,21 @@
       map.addEventListener('pointercancel', () => { if (mp && mp.drag) { scrubState.active = false; viaMap = false; } mp = null; });
       map.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
       // tapping the faded page, or Escape, closes it
-      document.getElementById('bmapShade').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); if (performance.now() - openedAt > 350) close(); });   // on click, so the tap can't fall through to the page
+      // the faded page beside the map: tap it or swipe left on it to close. (Done on pointerup, not click:
+      // iPhone Safari doesn't send clicks to plain areas like this, which left the map stuck open.)
+      const shade = document.getElementById('bmapShade');
+      let sp = null;
+      shade.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); sp = { x: e.clientX, y: e.clientY }; try { shade.setPointerCapture(e.pointerId); } catch (x) {} });
+      shade.addEventListener('pointermove', e => { if (sp && e.clientX - sp.x < -24) { sp = null; close(); } });
+      shade.addEventListener('pointerup', e => { e.preventDefault(); e.stopPropagation(); if (sp && performance.now() - openedAt > 350) close(); sp = null; });
+      shade.addEventListener('pointercancel', () => { sp = null; if (open) close(); });
+      shade.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+      shade.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
       document.addEventListener('keydown', e => { if (open && e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
       window.addEventListener('resize', () => { if (open) { place(); render(focusF, false); } });
       return { open: doOpen, close, render, isOpen };
     })();
+    window.TempoBookMap = BookMap;
     let raf = 0;
     let peekT = null;
     els.bookViewContent.addEventListener('scroll', () => {
