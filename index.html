@@ -2929,7 +2929,7 @@
 
 
   // ======================= TEMPO ⇄ PAGE, PAUSED SELECTION, ASK =======================
-  var tsel = null, tselDrag = false, pvScrolled = false;
+  var tsel = null, tselDrag = false, pvScrolled = false, pvJump = false;   // pvJump: the page moved by a jump (map, scrub, chapter), not by reading
   function pageOpen() { return els.bookViewOverlay.classList.contains('show'); }
   function openPageView() { if (words.length && currentBookId) els.bookViewBtn.click(); }
   function scrollPageTo(wi) {
@@ -2943,7 +2943,7 @@
     document.body.classList.add('hit-test');                // look straight through the book map if it's open
     try {
       for (let y = r.top + 16; y < r.top + 260; y += 10) {
-        for (const x of [r.left + 40, r.left + r.width / 2]) {
+        for (const x of [r.left + 40, r.left + 90, Math.min(r.left + r.width / 2, window.innerWidth - 12)]) {   // (works while the page is slid aside for the map too)
           const el = document.elementFromPoint(x, y), w = el && el.closest && el.closest('.bv-word');
           if (w && els.bookViewContent.contains(w)) return parseInt(w.dataset.wi, 10);
         }
@@ -2956,7 +2956,7 @@
     if (window.TempoBookMap) window.TempoBookMap.close();
     if (toTempo && sel) {                                   // something selected: Tempo starts right there
       jumpToWord(Math.min(sel.a, sel.b)); canRewind = false; saveBookmark();
-    } else if (pvScrolled) {
+    } else if (pvScrolled && !pvJump) {
       const wi = wordAtPageTop();
       if (wi !== null) { jumpToWord(sentenceStart(wi)); canRewind = false; saveBookmark(); }
     }
@@ -2965,18 +2965,19 @@
     Sel.hideChip(); if (askMode) Sel.setAsk(false);
     els.bookViewOverlay.classList.remove('show');
   }
-  els.bookViewBtn.addEventListener('click', () => { if (words.length) { lsSet('rsvp_mode', 'page'); pvScrolled = false; Sel.hideChip(); if (tsel) clearTsel(); } });
+  els.bookViewBtn.addEventListener('click', () => { if (words.length) { lsSet('rsvp_mode', 'page'); pvScrolled = false; pvJump = false; Sel.hideChip(); if (tsel) clearTsel(); } });
 
-  ['touchmove', 'wheel'].forEach(ev => els.bookViewContent.addEventListener(ev, () => { pvScrolled = true; }, { passive: true }));
+  ['touchmove', 'wheel'].forEach(ev => els.bookViewContent.addEventListener(ev, () => { pvScrolled = true; pvJump = false; }, { passive: true }));
+  window.addEventListener('keydown', e => { if (pageOpen && pageOpen() && /^(ArrowUp|ArrowDown|PageUp|PageDown| )$/.test(e.key)) { pvScrolled = true; pvJump = false; } });
   // reading in Page view moves your place: a moment after you stop scrolling, the top line becomes "where you left off"
   let pvSaveT = null;
   els.bookViewContent.addEventListener('scroll', () => {
-    if (!pvScrolled) return;
+    if (!pvScrolled || pvJump) return;                      // peeking via the map or a jump doesn't move your place
     clearTimeout(pvSaveT);
     pvSaveT = setTimeout(() => {
-      if (!pageOpen()) return;
+      if (!pageOpen() || pvJump) return;
       const wi = wordAtPageTop();
-      if (wi !== null && wi !== currentWord()) { jumpToWord(wi); canRewind = false; saveBookmark(); }
+      if (wi !== null && wi !== currentWord()) { jumpToWord(wi); canRewind = false; saveBookmark(); if (typeof scrubRender === 'function') scrubRender(); }
     }, 700);
   }, { passive: true });
 
@@ -3509,6 +3510,7 @@
     scrubState.ticks = []; scrubState.marks = [];
     (currentChapters || []).forEach(ch => { const y = yOf(ch.w); if (y === null) return; scrubState.ticks.push({ y, t: ch.t, w: ch.w }); html += '<i class="s-tick" style="top:' + y.toFixed(1) + 'px"></i>'; });
     if (currentBookId) liveBms(currentBookId).forEach(b => { const y = yOf(b.word); if (y === null) return; scrubState.marks.push({ y, b }); html += '<i class="s-mark' + (b.note ? ' note' : '') + '" style="top:' + y.toFixed(1) + 'px"></i>'; });
+    scrubState.home = words.length ? currentWord() : null;   // where you left off = your saved place, live
     scrubState.homeY = scrubState.home !== null ? yOf(scrubState.home) : null;
     if (scrubState.homeY !== null) html += '<i class="s-home" style="top:' + scrubState.homeY.toFixed(1) + 'px"></i>';
     const box = document.getElementById('scrubMarks');
@@ -3556,7 +3558,7 @@
     scrubState.y = y;
     const c = els.bookViewContent;
     c.scrollTop = y / H * c.scrollHeight;                    // y = the top of what you see, same as the page number and chapter
-    pvScrolled = true;
+    pvScrolled = true; pvJump = true;
     scrubMagnify(y); scrubLabel(y, false, wordAtPageTop());
   }
   (function () {
@@ -3754,7 +3756,7 @@
         if (it.dataset.f) { render(+it.dataset.f, false); return; }          // a group: zoom the lens onto it
         const w = els.bookViewContent.getElementsByClassName('bv-word')[+it.dataset.w];
         if (w) w.scrollIntoView({ block: it.classList.contains('bm-ch') ? 'start' : 'center' });
-        pvScrolled = true;
+        pvScrolled = true; pvJump = true;
         close();
         setTimeout(() => { updateReturn(); scrubRender(); }, 80);
       };
@@ -3778,7 +3780,7 @@
       return { open: doOpen, close, render, isOpen };
     })();
     window.TempoBookMap = BookMap;
-    let raf = 0;
+    let raf = 0, retryT = null;
     let peekT = null;
     els.bookViewContent.addEventListener('scroll', () => {
       if (raf) return;
@@ -3786,6 +3788,7 @@
         raf = 0; scrubThumb();
         const wi = wordAtPageTop();
         if (wi !== null) document.getElementById('pvPage').textContent = 'p. ' + pageOf(wi).toLocaleString();
+        else { clearTimeout(retryT); retryT = setTimeout(() => els.bookViewContent.dispatchEvent(new Event('scroll')), 120); }   // just jumped: the text there draws a frame later
         if (scrubState.active || !pvScrolled) return;
         clearTimeout(peekT); peekT = setTimeout(() => { updateReturn(); scrubRender(); }, 900);
       });
@@ -3812,7 +3815,7 @@
       const t = backTarget(); scrubState.back = null;
       const w = els.bookViewContent.getElementsByClassName('bv-word')[t];
       if (w) w.scrollIntoView({ block: 'center' });
-      pvScrolled = true;
+      pvScrolled = true; pvJump = true;
       document.getElementById('scrubReturn').classList.remove('show');
     });
     window.addEventListener('resize', () => { if (pageOpen()) setTimeout(scrubRender, 100); });
