@@ -3565,15 +3565,18 @@
       clearTimeout(scrubState.hideT);
       scrubState.active = true; rail.classList.add('active');
       if (navigator.vibrate) navigator.vibrate(8);
-      lastF = y; lastT = performance.now();
+      lastF = y; lastT = performance.now(); vS = 0;
+      markBack();                                           // remember where you were, for "Back to page"
       cur = thumbMid();                                     // start from where you are, not where you touched
       scrubState.y = cur;
       if (!viaMap) { scrubMagnify(cur); scrubLabel(cur, false, wordAtPageTop()); }
     };
+    let vS = 0;                                             // smoothed finger speed, so one jittery frame can't fling you
     const follow = (y) => {
       const now = performance.now(), dt = Math.max(1, now - lastT), dy = y - lastF;
-      const v = Math.abs(dy) / dt;                          // px per ms
-      const gain = Math.max(0.3, Math.min(3, 0.3 + v * 1.8));
+      vS = vS * .7 + (Math.abs(dy) / dt) * .3;              // px per ms
+      // slow = fine (a quarter of your finger's travel), normal ≈ one-to-one, fast tops out at 1.6x
+      const gain = Math.max(0.25, Math.min(1.6, 0.25 + vS * 0.9));
       cur = Math.max(0, Math.min(scrubState.H, cur + dy * gain));
       lastF = y; lastT = now;
       if (viaMap) mapMoved += Math.abs(dy);
@@ -3587,7 +3590,7 @@
       pend = { y: e.clientY, x: e.clientX, id: e.pointerId, mouse: e.pointerType === 'mouse' };
       try { rail.setPointerCapture(e.pointerId); } catch (x) {}     // keep the finger's moves even after it leaves the thin bar
       clearTimeout(holdT);
-      if (!pend.mouse) holdT = setTimeout(() => { if (pend) { grab(pend.y, pend.id); pend = null; } }, 200);
+      if (!pend.mouse) holdT = setTimeout(() => { if (pend) { grab(pend.y, pend.id); pend = null; } }, 340);
     });
     rail.addEventListener('pointermove', e => {
       if (scrubState.active) { follow(e.clientY); return; }
@@ -3599,7 +3602,7 @@
         grab(e.clientY, pend.id); pend = null; return;
       }
       if (pend.mouse && Math.abs(dy) > 4) { grab(pend.y, pend.id); pend = null; follow(e.clientY); return; }   // a mouse needs no hold
-      if (Math.hypot(dx, dy) > 10) { clearTimeout(holdT); pend = null; }   // moved before holding: not a grab
+      if (Math.hypot(dx, dy) > 8) { clearTimeout(holdT); pend = null; }    // moved before holding still: not a grab
     });
     const end = () => {
       clearTimeout(holdT);
@@ -3643,7 +3646,7 @@
       }
       function doOpen(fromSwipe) {
         if (!words.length) return;
-        scrubRender(); place();
+        scrubRender(); place(); markBack();
         open = true; scrubbing = !!fromSwipe; openedAt = performance.now();
         document.getElementById('scrubLabel').classList.remove('show');
         document.getElementById('scrubReturn').classList.remove('show');
@@ -3716,7 +3719,7 @@
         if (!mp.drag && dx < -24 && Math.abs(dx) > Math.abs(dy) * .8) { mp = null; close(); return; }
         if (!mp.drag && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
           mp.drag = true; viaMap = true; mapMoved = 0;
-          lastF = e.clientY; lastT = performance.now(); cur = thumbMid();
+          lastF = e.clientY; lastT = performance.now(); cur = thumbMid(); vS = 0;
           scrubState.active = true;
         }
         if (mp.drag) follow(e.clientY);
@@ -3766,23 +3769,33 @@
         clearTimeout(peekT); peekT = setTimeout(() => { updateReturn(); scrubRender(); }, 900);
       });
     }, { passive: true });
-    // "Back to page N": one tap returns to where you were before you jumped
-    function updateReturn() {
-      const btn = document.getElementById('scrubReturn');
-      if (!pageOpen() || scrubState.home === null) { btn.classList.remove('show'); return; }
+    // "Back to page N": after any jump of more than a page (scrubbing, the map, a chapter), one tap takes you back
+    // to where you were just before it. It stays up as long as you're away from that spot.
+    function markBack() {
       const wi = wordAtPageTop();
-      const far = wi !== null && Math.abs(wi - scrubState.home) > 400;
-      btn.textContent = 'Back to page ' + pageOf(scrubState.home).toLocaleString();
+      if (wi === null) return;
+      // a second scrub to fine-tune an overshoot keeps the ORIGINAL spot; only once you're back near it does it reset
+      if (scrubState.back !== undefined && scrubState.back !== null && Math.abs(wi - scrubState.back) > 250) return;
+      scrubState.back = wi;
+    }
+    function backTarget() { return scrubState.back !== undefined && scrubState.back !== null ? scrubState.back : scrubState.home; }
+    function updateReturn() {
+      const btn = document.getElementById('scrubReturn'), t = backTarget();
+      if (!pageOpen() || t === null || t === undefined) { btn.classList.remove('show'); return; }
+      const wi = wordAtPageTop();
+      const far = wi !== null && Math.abs(wi - t) > 250;
+      btn.textContent = 'Back to page ' + pageOf(t).toLocaleString();
       btn.classList.toggle('show', far);
     }
     document.getElementById('scrubReturn').addEventListener('click', () => {
-      const w = els.bookViewContent.getElementsByClassName('bv-word')[scrubState.home];
+      const t = backTarget(); scrubState.back = null;
+      const w = els.bookViewContent.getElementsByClassName('bv-word')[t];
       if (w) w.scrollIntoView({ block: 'center' });
       pvScrolled = true;
       document.getElementById('scrubReturn').classList.remove('show');
     });
     window.addEventListener('resize', () => { if (pageOpen()) setTimeout(scrubRender, 100); });
-    els.bookViewBtn.addEventListener('click', () => { scrubState.home = words.length ? currentWord() : null; document.getElementById('pvPage').textContent = words.length ? 'p. ' + pageOf(currentWord()).toLocaleString() : ''; document.getElementById('scrubReturn').classList.remove('show'); setTimeout(scrubRender, 80); });
+    els.bookViewBtn.addEventListener('click', () => { scrubState.back = null; scrubState.home = words.length ? currentWord() : null; document.getElementById('pvPage').textContent = words.length ? 'p. ' + pageOf(currentWord()).toLocaleString() : ''; document.getElementById('scrubReturn').classList.remove('show'); setTimeout(scrubRender, 80); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (pageOpen()) scrubRender(); });
   })();
 
