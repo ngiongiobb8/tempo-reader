@@ -959,6 +959,14 @@
   .bm-cdot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: .55; flex: none; margin: 0 3px;
     box-shadow: 0 -3px 0 -1px var(--accent), 0 3px 0 -1px var(--accent); }
   .bm-cl span { font-size: 11px; font-weight: 500; color: var(--accent); }
+  .bm-here { pointer-events: none; padding-left: 20px; }
+  .bm-here span { font: 600 12px var(--sans); color: var(--text); background: var(--bg); padding: 2px 7px; border-radius: 6px;
+    box-shadow: 0 0 0 1px var(--border); }
+  .bm-homeb { padding-left: 0; }
+  .bm-homeb span { font: 600 10.5px var(--sans); letter-spacing: .04em; color: var(--accent); }
+  .bm-homei { width: 7px; flex: none; }
+  .bm-gdot { position: absolute; left: 15px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: .7; transform: translateY(-50%); }
+  .bm-gdot.note { border-radius: 1.5px; }
   .bm-ghost { position: absolute; left: 14px; width: 9px; height: 1px; background: var(--muted); opacity: .3; }
   .bm-home { position: absolute; left: 0; width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent;
     border-left: 7px solid var(--accent); transform: translateY(-50%); }
@@ -3228,8 +3236,8 @@
       'Swipe up again for <b>Page view</b>, down to tuck it away. The <b>light bulb</b> opens Ask.');
   }
   els.bookViewBtn.addEventListener('click', () => setTimeout(() => {
-    if (pageOpen()) tipOnce('rsvp_tip_page4', '<b>Tap a word</b> to go back to Tempo from there. <b>Press, hold and drag</b> to highlight (on a computer, just drag). ' +
-      'Tap a highlight to see its note. <b>Tap or slide right</b> on the side bar for a map of the book; hold it and drag to scrub. The <b>light bulb</b> opens Ask.', true);
+    if (pageOpen()) tipOnce('rsvp_tip_page5', '<b>Tap a word</b> to go back to Tempo from there. <b>Press, hold and drag</b> to highlight (on a computer, just drag). ' +
+      'Tap a highlight to see its note. <b>Tap or slide right</b> on the side bar for a map of the book, then drag up or down in it to move through the book. The <b>light bulb</b> opens Ask.', true);
   }, 400));
   document.getElementById('pvTempoBtn').addEventListener('click', () => closePageView(true));
   document.getElementById('pvLibBtn').addEventListener('click', () => { closePageView(false); els.libraryBtn.click(); });
@@ -3547,7 +3555,7 @@
     const y = Math.max(0, Math.min(H, yIn));
     scrubState.y = y;
     const c = els.bookViewContent;
-    c.scrollTop = y / H * c.scrollHeight - c.clientHeight / 2;
+    c.scrollTop = y / H * c.scrollHeight;                    // y = the top of what you see, same as the page number and chapter
     pvScrolled = true;
     scrubMagnify(y); scrubLabel(y, false, wordAtPageTop());
   }
@@ -3559,7 +3567,7 @@
     // Slide right: the book map comes out with your thumb; keep going up/down to scrub with chapter names in view.
     // Tap: open the map to look around.
     let holdT = null, pend = null, lastF = 0, lastT = 0, cur = 0, viaMap = false, mapMoved = 0;
-    const thumbMid = () => { const t = document.getElementById('scrubThumb'); return t.offsetTop + t.offsetHeight / 2; };
+    const thumbMid = () => document.getElementById('scrubThumb').offsetTop;   // the top of the view: where the page number is measured
     const grab = (y, id) => {
       try { rail.setPointerCapture(id); } catch (x) {}
       clearTimeout(scrubState.hideT);
@@ -3590,7 +3598,7 @@
       pend = { y: e.clientY, x: e.clientX, id: e.pointerId, mouse: e.pointerType === 'mouse' };
       try { rail.setPointerCapture(e.pointerId); } catch (x) {}     // keep the finger's moves even after it leaves the thin bar
       clearTimeout(holdT);
-      if (!pend.mouse) holdT = setTimeout(() => { if (pend) { grab(pend.y, pend.id); pend = null; } }, 340);
+      // (no hold-to-scrub on the bar itself any more: all scrubbing happens in the map, where it's precise)
     });
     rail.addEventListener('pointermove', e => {
       if (scrubState.active) { follow(e.clientY); return; }
@@ -3601,8 +3609,7 @@
         viaMap = true; BookMap.open(true);
         grab(e.clientY, pend.id); pend = null; return;
       }
-      if (pend.mouse && Math.abs(dy) > 4) { grab(pend.y, pend.id); pend = null; follow(e.clientY); return; }   // a mouse needs no hold
-      if (Math.hypot(dx, dy) > 8) { clearTimeout(holdT); pend = null; }    // moved before holding still: not a grab
+      if (Math.hypot(dx, dy) > 10) pend = null;             // a brush up or down the bar does nothing
     });
     const end = () => {
       clearTimeout(holdT);
@@ -3681,29 +3688,43 @@
           items.push({ k: 'ch', y: Y(a), t: c.t, w: c.w, cur: focusF >= a && focusF < b });
         });
         const hs = scrubState.marks.map(m => ({ k: 'hl', y: Y(m.y / RH), b: m.b })).sort((p, q) => p.y - q.y), groups = [];
-        hs.forEach(h => { const g = groups[groups.length - 1]; if (g && h.y - g.y1 < 22) { g.list.push(h); g.y1 = h.y; } else groups.push({ y0: h.y, y1: h.y, list: [h] }); });
+        const fy0 = Y(focusF);
+        // near your place (the magnified stretch) every highlight gets its own line; farther out, close ones are grouped
+        hs.forEach(h => { const g = groups[groups.length - 1], nearF = Math.abs(h.y - fy0) < 130;
+          if (!nearF && g && !g.near && h.y - g.y1 < 22) { g.list.push(h); g.y1 = h.y; } else groups.push({ y0: h.y, y1: h.y, list: [h], near: nearF }); });
         groups.forEach(g => items.push(g.list.length === 1 ? g.list[0] : { k: 'cl', y: (g.y0 + g.y1) / 2, n: g.list.length, f: g.list[0].b.word, list: g.list }));
-        // labels that would overlap give way: your chapter first, then whatever's nearest the focus
-        items.forEach(it => { it.pri = (it.cur ? 0 : 1) + Math.abs(it.y - fy) / H * (it.k === 'ch' ? 3 : 1.2); });
+        // your page and where you left off are rows of their own, and always win a spot
+        const wi = wordAtPageTop();
+        const curCh = items.find(i => i.k === 'ch' && i.cur);
+        if (wi !== null) items.push({ k: 'here', y: fy, wi, ch: curCh ? curCh.t : '' });
+        if (curCh && Math.abs(curCh.y - fy) < 21) curCh.inHere = true;   // its name rides in the "you're here" pill instead
+        let hy = null;
+        if (scrubState.homeY !== null && scrubState.home !== null) {
+          hy = Y(scrubState.homeY / RH);
+          if (Math.abs(hy - fy) >= 21) items.push({ k: 'home', y: hy });
+          else { const h = items.find(i => i.k === 'here'); if (h) h.alsoHome = true; }
+        }
+        // labels that would overlap give way: those two first, then your chapter, then highlights, then whatever's nearest
+        items.forEach(it => { it.pri = it.k === 'here' ? -2 : it.k === 'home' ? -1 : it.cur ? 0 : (it.k === 'ch' ? 1 : .5) + Math.abs(it.y - fy) / H * (it.k === 'ch' ? 3 : .8); });
         const placed = [];
         items.slice().sort((p, q) => p.pri - q.pri).forEach(it => { if (placed.every(p => Math.abs(p.y - it.y) >= 21)) placed.push(it); else it.ghost = true; });
         let html = '';
         items.forEach(it => {
-          if (it.ghost) { if (it.k === 'ch') html += '<i class="bm-ghost" style="top:' + it.y.toFixed(1) + 'px"></i>'; return; }
+          if (it.ghost) {                                  // no room for words: still show it on the line
+            if (it.k === 'ch') html += '<i class="bm-ghost" style="top:' + it.y.toFixed(1) + 'px"></i>';
+            else if (it.k === 'hl' || it.k === 'cl') html += '<i class="bm-gdot' + (it.k === 'hl' && it.b.note ? ' note' : '') + '" style="top:' + it.y.toFixed(1) + 'px"></i>';
+            return;
+          }
           const g = scrubbing ? Math.exp(-((it.y - fy) ** 2) / (2 * 48 * 48)) : 0;
           const st = 'top:' + it.y.toFixed(1) + 'px;transform:translateY(-50%) translateX(' + (g * 10).toFixed(1) + 'px) scale(' + (1 + g * .38).toFixed(3) + ');' + (scrubbing ? 'opacity:' + (.5 + .5 * g).toFixed(2) + ';' : '');
+          if (it.k === 'here') { html += '<div class="bm-it bm-here" style="' + st + '"><span>p. ' + pageOf(it.wi).toLocaleString() + (it.ch ? ' · ' + escapeHtml(it.ch) : '') + (scrubbing ? '' : (it.alsoHome ? ' · where you left off' : ' · you’re here')) + '</span></div>'; return; }
+          if (it.k === 'home') { html += '<button type="button" class="bm-it bm-homeb" data-w="' + scrubState.home + '" style="' + st + '"><i class="bm-homei"></i><span>Where you left off · p. ' + pageOf(scrubState.home).toLocaleString() + '</span></button>'; return; }
           if (it.k === 'ch') html += '<button type="button" class="bm-it bm-ch' + (it.cur ? ' on' : '') + '" data-w="' + it.w + '" style="' + st + '"><i class="bm-tick"></i><span>' + escapeHtml(it.t) + '</span></button>';
           else if (it.k === 'hl') html += '<button type="button" class="bm-it bm-hl" data-w="' + it.b.word + '" style="' + st + '"><i class="bm-dot' + (it.b.note ? ' note' : '') + '"></i><span>' + escapeHtml(it.b.note ? it.b.note.split('\n')[0] : it.b.snippet || '') + '</span></button>';
           else html += '<button type="button" class="bm-it bm-cl" data-zoom="' + ((it.list[0].y + it.list[it.list.length - 1].y) / 2 / H) + '" data-f="' + (it.list.reduce((s, h) => s + scrubState.marks.find(m => m.b === h.b).y, 0) / it.list.length / RH) + '" style="' + st + '"><i class="bm-cdot"></i><span>' + it.n + ' highlights</span></button>';
         });
-        if (scrubState.homeY !== null) {
-          const hy = Y(scrubState.homeY / RH);
-          html += '<i class="bm-home" style="top:' + hy.toFixed(1) + 'px"></i>';
-          if (!scrubbing && Math.abs(hy - fy) > 4) html += '<span class="bm-homel" style="top:' + (hy - 14).toFixed(1) + 'px">Where you left off</span>';
-        }
-        const wi = wordAtPageTop();
+        if (hy !== null) html += '<i class="bm-home" style="top:' + hy.toFixed(1) + 'px"></i>';
         html += '<i class="bm-thumb" style="top:' + fy.toFixed(1) + 'px"></i>';
-        if (scrubbing && wi !== null) html += '<span class="bm-pg" style="top:' + fy.toFixed(1) + 'px">p. ' + pageOf(wi).toLocaleString() + '</span>';
         list.innerHTML = html;
       }
       // inside the open map: tap a chapter or highlight to go there; tap a group to open it up; drag to scrub; swipe left to close
