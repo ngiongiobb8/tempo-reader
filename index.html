@@ -832,7 +832,7 @@
   #bookViewOverlay .sheet.tall > .scrub { width: 40px; }
   .scrub-line { left: 18px; }
   .scrub-thumb { left: 13px; width: 11px; border-radius: 6px; opacity: .5; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-  .scrub.active .scrub-thumb { opacity: .9; }
+  .scrub.active .scrub-thumb { opacity: .9; transform: scaleX(1.35); transition: opacity .2s, transform .15s; }
   .s-tick { left: 13px; } .s-mark { left: 15px; }
   .s-home { position: absolute; left: 8px; width: 22px; height: 3px; border-radius: 2px; background: var(--accent); transform: translateY(-50%); }
   .s-home::after { content: ""; position: absolute; left: -1px; top: 50%; transform: translateY(-50%); border: 5px solid transparent; border-left-color: var(--accent); margin-left: -5px; }
@@ -930,6 +930,41 @@
     -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 2.4em), transparent 100%);
             mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 2.4em), transparent 100%); }
   @media (max-height: 720px) { .pp-text { height: auto; } }
+
+  /* the book map: the side bar opens into a map of the book, on the same paper, fading into the page */
+  #bookViewOverlay .sheet.tall > .bmap { position: absolute; left: 0; width: min(330px, 86vw); max-width: none; margin: 0; padding: 0; z-index: 6;
+    background: linear-gradient(to right, var(--bg) 0, var(--bg) 76%, transparent 100%); font-family: var(--sans);
+    transform: translateX(-100%); opacity: 0; pointer-events: none; transition: transform .26s cubic-bezier(.2,.8,.2,1), opacity .2s ease;
+    touch-action: none; -webkit-user-select: none; user-select: none; }
+  #bookViewOverlay .sheet.tall > .bmap-shade { position: absolute; inset: 0; width: auto; max-width: none; margin: 0; padding: 0; z-index: 5; display: none; }
+  .map-open > .bmap { transform: none !important; opacity: 1 !important; pointer-events: auto !important; }
+  .map-open > .bmap-shade { display: block !important; }
+  .map-open > .book-content { transform: translateX(min(230px, 60vw)); opacity: .3; }
+  #bookViewOverlay .sheet.tall > .book-content { transition: transform .26s cubic-bezier(.2,.8,.2,1), opacity .2s ease; }
+  .map-open > .scrub { opacity: 0; }   /* stays live underneath so a slide-out drag keeps going */
+  .map-open > .scrub-return { display: none !important; }
+  body.hit-test .bmap, body.hit-test .bmap-shade, body.hit-test .scrub { pointer-events: none !important; }
+  .bmap-list { position: absolute; inset: 0; }
+  .bmap-list::before { content: ''; position: absolute; left: 18px; top: 0; bottom: 0; width: 1px; background: var(--border); }
+  .bm-it { position: absolute; left: 12px; right: 84px; height: 22px; display: flex; align-items: center; gap: 9px; white-space: nowrap;
+    background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+    transform-origin: left center; transform: translateY(-50%); }
+  .bm-it span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .bm-tick { width: 13px; height: 1px; background: var(--muted); opacity: .7; flex: none; }
+  .bm-ch span { font-size: 12px; color: var(--muted); }
+  .bm-ch.on span { color: var(--text); font-weight: 600; }
+  .bm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; margin: 0 3px; }
+  .bm-dot.note { border-radius: 1.5px; }
+  .bm-hl span { font: italic 400 13px var(--serif); color: var(--text); opacity: .82; }
+  .bm-cdot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: .55; flex: none; margin: 0 3px;
+    box-shadow: 0 -3px 0 -1px var(--accent), 0 3px 0 -1px var(--accent); }
+  .bm-cl span { font-size: 11px; font-weight: 500; color: var(--accent); }
+  .bm-ghost { position: absolute; left: 14px; width: 9px; height: 1px; background: var(--muted); opacity: .3; }
+  .bm-home { position: absolute; left: 0; width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+    border-left: 7px solid var(--accent); transform: translateY(-50%); }
+  .bm-homel { position: absolute; right: 84px; transform: translateY(-50%); font: 600 9.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); pointer-events: none; }
+  .bm-thumb { position: absolute; left: 12px; width: 13px; height: 30px; border-radius: 7px; background: var(--text); opacity: .85; transform: translateY(-50%); pointer-events: none; }
+  .bm-pg { position: absolute; right: 84px; transform: translateY(-50%); font: 600 11px var(--sans); color: var(--text); pointer-events: none; }
 </style>
 </head>
 <body>
@@ -1171,6 +1206,8 @@
         <div class="scrub-label" id="scrubLabel"></div>
       </div>
       <button type="button" class="scrub-return" id="scrubReturn"></button>
+      <div class="bmap-shade" id="bmapShade"></div>
+      <div class="bmap" id="bmap" aria-label="Book map"><div class="bmap-list" id="bmapList"></div></div>
       <div class="sel-bar actbar" id="selBar">
       <button type="button" class="hl" id="pHl"><span class="hl-on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg><span>Highlight</span></span><span class="hl-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/></svg><span>Add note</span></span></button>
       <button type="button" class="ask" id="pAsk">Ask</button>
@@ -2895,13 +2932,16 @@
   }
   function wordAtPageTop() {
     const r = els.bookViewContent.getBoundingClientRect();
-    for (let y = r.top + 16; y < r.top + 260; y += 10) {
-      for (const x of [r.left + 40, r.left + r.width / 2]) {
-        const el = document.elementFromPoint(x, y), w = el && el.closest && el.closest('.bv-word');
-        if (w && els.bookViewContent.contains(w)) return parseInt(w.dataset.wi, 10);
+    document.body.classList.add('hit-test');                // look straight through the book map if it's open
+    try {
+      for (let y = r.top + 16; y < r.top + 260; y += 10) {
+        for (const x of [r.left + 40, r.left + r.width / 2]) {
+          const el = document.elementFromPoint(x, y), w = el && el.closest && el.closest('.bv-word');
+          if (w && els.bookViewContent.contains(w)) return parseInt(w.dataset.wi, 10);
+        }
       }
-    }
-    return null;
+      return null;
+    } finally { document.body.classList.remove('hit-test'); }
   }
   // leave Page view; if you scrolled, Tempo picks up from the top of what you were looking at
   function closePageView(toTempo) {
@@ -3187,8 +3227,8 @@
       'Swipe up again for <b>Page view</b>, down to tuck it away. The <b>light bulb</b> opens Ask.');
   }
   els.bookViewBtn.addEventListener('click', () => setTimeout(() => {
-    if (pageOpen()) tipOnce('rsvp_tip_page3', '<b>Tap a word</b> to go back to Tempo from there. <b>Press, hold and drag</b> to highlight (on a computer, just drag). ' +
-      'Tap a highlight to see its note. The <b>light bulb</b> opens Ask.', true);
+    if (pageOpen()) tipOnce('rsvp_tip_page4', '<b>Tap a word</b> to go back to Tempo from there. <b>Press, hold and drag</b> to highlight (on a computer, just drag). ' +
+      'Tap a highlight to see its note. <b>Tap or slide right</b> on the side bar for a map of the book; hold it and drag to scrub. The <b>light bulb</b> opens Ask.', true);
   }, 400));
   document.getElementById('pvTempoBtn').addEventListener('click', () => closePageView(true));
   document.getElementById('pvLibBtn').addEventListener('click', () => { closePageView(false); els.libraryBtn.click(); });
@@ -3482,7 +3522,7 @@
     scrubState.marks.forEach(m => { const d = m.y - y, s = y === null ? 0 : Math.exp(-d * d / (2 * SIG * SIG)); m.el.style.transform = s > .01 ? 'translate(' + (s * 12) + 'px, -50%) scale(' + (1 + s * 1.5) + ')' : ''; });
   }
   function scrubNearest(y) {
-    let best = null, bd = 16;
+    let best = null, bd = 10;
     scrubState.marks.forEach(m => { const d = Math.abs(m.y - y); if (d < bd) { bd = d; best = m; } });
     return best;
   }
@@ -3500,9 +3540,10 @@
     lab.style.top = Math.max(26, Math.min(H - 26, near && sticky ? near.y : y)) + 'px';
     lab.classList.add('show');
   }
-  function scrubTo(clientY) {
-    const rail = document.getElementById('scrub'), r = rail.getBoundingClientRect(), H = scrubState.H;
-    const y = Math.max(0, Math.min(H, clientY - r.top));
+  function scrubTo(clientY) { const r = document.getElementById('scrub').getBoundingClientRect(); scrubToY(clientY - r.top); }
+  function scrubToY(yIn) {
+    const H = scrubState.H;
+    const y = Math.max(0, Math.min(H, yIn));
     scrubState.y = y;
     const c = els.bookViewContent;
     c.scrollTop = y / H * c.scrollHeight - c.clientHeight / 2;
@@ -3511,30 +3552,66 @@
   }
   (function () {
     const rail = document.getElementById('scrub');
-    let holdT = null, pend = null;
-    const thumbMid = () => { const t = document.getElementById('scrubThumb').getBoundingClientRect(); return t.top + t.height / 2; };
+    // ---- The side bar ----
+    // Hold, then drag up/down: scrub. The handle moves WITH your finger (like a trackpad) instead of jumping to it,
+    //   slow drags are fine-grained and fast drags travel far. A quick brush that doesn't hold first does nothing.
+    // Slide right: the book map comes out with your thumb; keep going up/down to scrub with chapter names in view.
+    // Tap: open the map to look around.
+    let holdT = null, pend = null, lastF = 0, lastT = 0, cur = 0, viaMap = false, mapMoved = 0;
+    const thumbMid = () => { const t = document.getElementById('scrubThumb'); return t.offsetTop + t.offsetHeight / 2; };
     const grab = (y, id) => {
       try { rail.setPointerCapture(id); } catch (x) {}
       clearTimeout(scrubState.hideT);
       scrubState.active = true; rail.classList.add('active');
       if (navigator.vibrate) navigator.vibrate(8);
-      scrubTo(y);
+      lastF = y; lastT = performance.now();
+      cur = thumbMid();                                     // start from where you are, not where you touched
+      scrubState.y = cur;
+      if (!viaMap) { scrubMagnify(cur); scrubLabel(cur, false, wordAtPageTop()); }
+    };
+    const follow = (y) => {
+      const now = performance.now(), dt = Math.max(1, now - lastT), dy = y - lastF;
+      const v = Math.abs(dy) / dt;                          // px per ms
+      const gain = Math.max(0.3, Math.min(3, 0.3 + v * 1.8));
+      cur = Math.max(0, Math.min(scrubState.H, cur + dy * gain));
+      lastF = y; lastT = now;
+      if (viaMap) mapMoved += Math.abs(dy);
+      scrubToY(cur);
+      if (viaMap) { document.getElementById('scrubLabel').classList.remove('show'); scrubMagnify(null); BookMap.render(cur / scrubState.H, true); }
     };
     rail.addEventListener('pointerdown', e => {
       e.preventDefault(); e.stopPropagation();
-      if (e.pointerType === 'mouse' || Math.abs(e.clientY - thumbMid()) < 36) { grab(e.clientY, e.pointerId); return; }
-      pend = { y: e.clientY, id: e.pointerId };
+      if (BookMap.isOpen()) return;
+      viaMap = false; mapMoved = 0;
+      pend = { y: e.clientY, x: e.clientX, id: e.pointerId, mouse: e.pointerType === 'mouse' };
+      try { rail.setPointerCapture(e.pointerId); } catch (x) {}     // keep the finger's moves even after it leaves the thin bar
       clearTimeout(holdT);
-      holdT = setTimeout(() => { if (pend) { grab(pend.y, pend.id); pend = null; } }, 260);
+      if (!pend.mouse) holdT = setTimeout(() => { if (pend) { grab(pend.y, pend.id); pend = null; } }, 200);
     });
     rail.addEventListener('pointermove', e => {
-      if (scrubState.active) { scrubTo(e.clientY); return; }
-      if (pend && Math.abs(e.clientY - pend.y) > 12) { clearTimeout(holdT); pend = null; }   // a quick swipe isn't a grab
+      if (scrubState.active) { follow(e.clientY); return; }
+      if (!pend) return;
+      const dx = e.clientX - pend.x, dy = e.clientY - pend.y;
+      if (dx > 14 && dx > Math.abs(dy) * 1.2) {             // slid right: out comes the map, and you're already holding the handle
+        clearTimeout(holdT);
+        viaMap = true; BookMap.open(true);
+        grab(e.clientY, pend.id); pend = null; return;
+      }
+      if (pend.mouse && Math.abs(dy) > 4) { grab(pend.y, pend.id); pend = null; follow(e.clientY); return; }   // a mouse needs no hold
+      if (Math.hypot(dx, dy) > 10) { clearTimeout(holdT); pend = null; }   // moved before holding: not a grab
     });
     const end = () => {
-      clearTimeout(holdT); pend = null;
+      clearTimeout(holdT);
+      if (pend) { pend = null; BookMap.open(false); return; }   // a plain tap: open the map to look around
       if (!scrubState.active) return;
       scrubState.active = false; rail.classList.remove('active');
+      if (viaMap) {
+        viaMap = false;
+        if (mapMoved > 12) BookMap.close();                 // you scrubbed: you're there, tuck the map away
+        else BookMap.render(null, false);                   // you only slid it out: leave it open to look around
+        setTimeout(() => { updateReturn(); scrubRender(); }, 60);
+        return;
+      }
       const near = scrubNearest(scrubState.y);
       if (near) {                                           // let go on a mark: land right on that highlight
         const w = els.bookViewContent.getElementsByClassName('bv-word')[near.b.word];
@@ -3546,8 +3623,119 @@
       setTimeout(() => { updateReturn(); scrubRender(); }, 60);
     };
     rail.addEventListener('pointerup', end);
-    rail.addEventListener('pointercancel', end);
+    rail.addEventListener('pointercancel', () => { clearTimeout(holdT); pend = null; if (scrubState.active) end(); });
     rail.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+    // ---- The book map ----
+    // Chapters sit where they fall in the book; highlights and notes show their first words, close ones grouped.
+    // The stretch near your place (or your thumb) opens up like a lens so everything there is readable, and
+    // while you scrub the items under your thumb swell like the Mac dock.
+    var BookMap = (function () {
+      const map = document.getElementById('bmap'), list = document.getElementById('bmapList');
+      let open = false, focusF = 0, scrubbing = false, openedAt = 0;
+      function isOpen() { return open; }
+      function place() {
+        const r = rail.getBoundingClientRect(), hr = map.parentElement.getBoundingClientRect();
+        map.style.top = (r.top - hr.top) + 'px'; map.style.height = r.height + 'px';
+      }
+      function doOpen(fromSwipe) {
+        if (!words.length) return;
+        scrubRender(); place();
+        open = true; scrubbing = !!fromSwipe; openedAt = performance.now();
+        document.getElementById('scrubLabel').classList.remove('show');
+        document.getElementById('scrubReturn').classList.remove('show');
+        map.parentElement.classList.add('map-open');
+        render(fromSwipe ? thumbMid() / Math.max(1, scrubState.H) : null, !!fromSwipe);
+      }
+      function close() {
+        open = false; scrubbing = false;
+        map.parentElement.classList.remove('map-open');
+        setTimeout(() => { if (!open) list.innerHTML = ''; }, 260);
+      }
+      function render(f, isScrub) {
+        if (!open) return;
+        scrubbing = !!isScrub;
+        const H = map.clientHeight || scrubState.H || 1, RH = scrubState.H || 1;
+        if (f === null || f === undefined) f = thumbMid() / RH;
+        focusF = Math.max(0, Math.min(1, f));
+        // lens: the stretch near the focus gets ~3x the room, the rest of the book squeezes to fit
+        const N = 400, M = 3.2, sig = .07, cum = [0];
+        for (let i = 1; i <= N; i++) { const t = (i - .5) / N; cum.push(cum[i - 1] + (1 + (M - 1) * Math.exp(-((t - focusF) ** 2) / (2 * sig * sig))) / N); }
+        const Y = t => { const x = Math.max(0, Math.min(1, t)) * N, i = Math.floor(x), fr = x - i; const v = cum[i] + (i < N ? (cum[i + 1] - cum[i]) * fr : 0); return 10 + v / cum[N] * (H - 20); };
+        const fy = Y(focusF);
+        const items = [];
+        const ticks = scrubState.ticks;
+        ticks.forEach((c, i) => {
+          const a = c.y / RH, b = i < ticks.length - 1 ? ticks[i + 1].y / RH : 2;
+          items.push({ k: 'ch', y: Y(a), t: c.t, w: c.w, cur: focusF >= a && focusF < b });
+        });
+        const hs = scrubState.marks.map(m => ({ k: 'hl', y: Y(m.y / RH), b: m.b })).sort((p, q) => p.y - q.y), groups = [];
+        hs.forEach(h => { const g = groups[groups.length - 1]; if (g && h.y - g.y1 < 22) { g.list.push(h); g.y1 = h.y; } else groups.push({ y0: h.y, y1: h.y, list: [h] }); });
+        groups.forEach(g => items.push(g.list.length === 1 ? g.list[0] : { k: 'cl', y: (g.y0 + g.y1) / 2, n: g.list.length, f: g.list[0].b.word, list: g.list }));
+        // labels that would overlap give way: your chapter first, then whatever's nearest the focus
+        items.forEach(it => { it.pri = (it.cur ? 0 : 1) + Math.abs(it.y - fy) / H * (it.k === 'ch' ? 3 : 1.2); });
+        const placed = [];
+        items.slice().sort((p, q) => p.pri - q.pri).forEach(it => { if (placed.every(p => Math.abs(p.y - it.y) >= 21)) placed.push(it); else it.ghost = true; });
+        let html = '';
+        items.forEach(it => {
+          if (it.ghost) { if (it.k === 'ch') html += '<i class="bm-ghost" style="top:' + it.y.toFixed(1) + 'px"></i>'; return; }
+          const g = scrubbing ? Math.exp(-((it.y - fy) ** 2) / (2 * 48 * 48)) : 0;
+          const st = 'top:' + it.y.toFixed(1) + 'px;transform:translateY(-50%) translateX(' + (g * 10).toFixed(1) + 'px) scale(' + (1 + g * .38).toFixed(3) + ');' + (scrubbing ? 'opacity:' + (.5 + .5 * g).toFixed(2) + ';' : '');
+          if (it.k === 'ch') html += '<button type="button" class="bm-it bm-ch' + (it.cur ? ' on' : '') + '" data-w="' + it.w + '" style="' + st + '"><i class="bm-tick"></i><span>' + escapeHtml(it.t) + '</span></button>';
+          else if (it.k === 'hl') html += '<button type="button" class="bm-it bm-hl" data-w="' + it.b.word + '" style="' + st + '"><i class="bm-dot' + (it.b.note ? ' note' : '') + '"></i><span>' + escapeHtml(it.b.note ? it.b.note.split('\n')[0] : it.b.snippet || '') + '</span></button>';
+          else html += '<button type="button" class="bm-it bm-cl" data-zoom="' + ((it.list[0].y + it.list[it.list.length - 1].y) / 2 / H) + '" data-f="' + (it.list.reduce((s, h) => s + scrubState.marks.find(m => m.b === h.b).y, 0) / it.list.length / RH) + '" style="' + st + '"><i class="bm-cdot"></i><span>' + it.n + ' highlights</span></button>';
+        });
+        if (scrubState.homeY !== null) {
+          const hy = Y(scrubState.homeY / RH);
+          html += '<i class="bm-home" style="top:' + hy.toFixed(1) + 'px"></i>';
+          if (!scrubbing && Math.abs(hy - fy) > 4) html += '<span class="bm-homel" style="top:' + (hy - 14).toFixed(1) + 'px">Where you left off</span>';
+        }
+        const wi = wordAtPageTop();
+        html += '<i class="bm-thumb" style="top:' + fy.toFixed(1) + 'px"></i>';
+        if (scrubbing && wi !== null) html += '<span class="bm-pg" style="top:' + fy.toFixed(1) + 'px">p. ' + pageOf(wi).toLocaleString() + '</span>';
+        list.innerHTML = html;
+      }
+      // inside the open map: tap a chapter or highlight to go there; tap a group to open it up; drag to scrub; swipe left to close
+      let mp = null;
+      map.addEventListener('pointerdown', e => {
+        if (!open) return;
+        mp = { x: e.clientX, y: e.clientY, id: e.pointerId, drag: false, t: e.target.closest('.bm-it') };
+        try { map.setPointerCapture(e.pointerId); } catch (x) {}
+      });
+      map.addEventListener('pointermove', e => {
+        if (!mp) return;
+        const dx = e.clientX - mp.x, dy = e.clientY - mp.y;
+        if (!mp.drag && dx < -24 && Math.abs(dx) > Math.abs(dy)) { mp = null; close(); return; }
+        if (!mp.drag && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+          mp.drag = true; viaMap = true; mapMoved = 0;
+          lastF = e.clientY; lastT = performance.now(); cur = thumbMid();
+          scrubState.active = true;
+        }
+        if (mp.drag) follow(e.clientY);
+      });
+      const mend = e => {
+        if (!mp) return;
+        const m = mp; mp = null;
+        if (m.drag) { scrubState.active = false; viaMap = false; close(); setTimeout(() => { updateReturn(); scrubRender(); }, 60); return; }
+        const it = m.t;
+        if (!it) return;
+        if (it.dataset.f) { render(+it.dataset.f, false); return; }          // a group: zoom the lens onto it
+        const w = els.bookViewContent.getElementsByClassName('bv-word')[+it.dataset.w];
+        if (w) w.scrollIntoView({ block: it.classList.contains('bm-ch') ? 'start' : 'center' });
+        pvScrolled = true;
+        close();
+        setTimeout(() => { updateReturn(); scrubRender(); }, 80);
+      };
+      map.addEventListener('pointerup', mend);
+      map.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+      map.addEventListener('pointercancel', () => { if (mp && mp.drag) { scrubState.active = false; viaMap = false; } mp = null; });
+      map.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+      // tapping the faded page, or Escape, closes it
+      document.getElementById('bmapShade').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); if (performance.now() - openedAt > 350) close(); });   // on click, so the tap can't fall through to the page
+      document.addEventListener('keydown', e => { if (open && e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
+      window.addEventListener('resize', () => { if (open) { place(); render(focusF, false); } });
+      return { open: doOpen, close, render, isOpen };
+    })();
     let raf = 0;
     let peekT = null;
     els.bookViewContent.addEventListener('scroll', () => {
