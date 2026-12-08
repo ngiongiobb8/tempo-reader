@@ -973,6 +973,47 @@
   .bm-homel { position: absolute; right: 84px; transform: translateY(-50%); font: 600 9.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); pointer-events: none; }
   .bm-thumb { position: absolute; left: 12px; width: 13px; height: 30px; border-radius: 7px; background: var(--text); opacity: .85; transform: translateY(-50%); pointer-events: none; }
   .bm-pg { position: absolute; right: 84px; transform: translateY(-50%); font: 600 11px var(--sans); color: var(--text); pointer-events: none; }
+
+  /* v49: Page view's bottom bar replaces the side bar and map */
+  #bookViewOverlay .sheet.tall > .scrub, #bookViewOverlay .sheet.tall > .scrub-label, #bookViewOverlay .sheet.tall > .bmap, #bookViewOverlay .sheet.tall > .bmap-shade { display: none !important; }
+  #bookViewOverlay .sheet.tall > .book-content { padding-left: 26px !important; padding-bottom: 140px; }
+  #bookViewOverlay .sheet.tall > .scrub-return { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0,0,0,.1); font-weight: 500; }
+  #bookViewOverlay .sheet.tall > .pvbar { position: absolute; left: 0; right: 0; bottom: 0; width: auto; max-width: none; margin: 0; z-index: 5;
+    padding: 34px 26px calc(16px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--bg) 62%, color-mix(in srgb, var(--bg) 0%, transparent));
+    touch-action: none; -webkit-user-select: none; user-select: none; cursor: grab; }
+  .pvb-trk { position: relative; height: 3px; border-radius: 2px; background: var(--border); margin: 12px 0 11px; }
+  .pvbar::before { content: ''; position: absolute; left: 0; right: 0; top: 14px; height: 50px; }   /* a thumb-sized grab area */
+  .pvb-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--text); opacity: .7; }
+  .pvb-marks { position: absolute; inset: 0; pointer-events: none; }
+  .pvb-tk { position: absolute; bottom: 50%; width: 1px; height: 6px; background: var(--muted); opacity: .22; transform: translateX(-50%); transform-origin: bottom center; }
+  .pvb-dot { position: absolute; top: -9px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: .55; transform: translateX(-50%); transition: background .15s; }
+  .pvb-dot.nt { border-radius: 1px; }
+  .pvb-dot.hot { background: var(--accent); opacity: 1; }
+  .pvb-knob { position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%; background: var(--text); transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
+    transition: width .12s, height .12s, box-shadow .12s; }
+  .pvbar.drag .pvb-knob { width: 20px; height: 20px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--text) 10%, transparent); }
+  .pvb-lo { position: absolute; top: -18px; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; background: none; transform: translateX(-50%); z-index: 3; cursor: pointer; }
+  .pvb-lo i { position: absolute; left: 50%; top: 26px; transform: translateX(-50%); width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 6px solid var(--accent); }
+  .pvb-row { display: flex; justify-content: space-between; gap: 12px; font: 400 12px var(--sans); color: var(--muted); }
+  .pvb-row span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+  .pvb-bub { position: absolute; bottom: 22px; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 10px; padding: 7px 12px;
+    font: 500 13px var(--sans); white-space: nowrap; box-shadow: 0 6px 16px rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .pvb-bub small { display: block; opacity: .72; font-size: 11.5px; font-weight: 400; margin-top: 1px; }
+  .pvb-bub.show { opacity: 1; }
+  .pvb-bub.lo { background: var(--accent); color: #fff; }
+  /* Contents: where you are */
+  .here-card { border: 1px solid var(--border); border-radius: 14px; margin: 2px 0 10px; overflow: hidden; position: sticky; top: 0; z-index: 2; background: var(--bg); }
+  .here-card .hr { display: flex; align-items: center; gap: 12px; padding: 12px 14px; font: 14px var(--sans); color: var(--text); width: 100%; background: none; border: 0; text-align: left; }
+  .here-card .hr + .hr { border-top: 1px solid var(--border); }
+  .here-card .lbl { font: 600 10px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); width: 84px; flex: none; }
+  .here-card .hr.left .lbl { color: var(--accent); }
+  .here-card .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .here-card .go { color: var(--muted); }
+  .ch-hl { font: 500 11px var(--sans); color: var(--accent); display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; flex: none; }
+  .ch-hl i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .bm-group { font: 600 10.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 16px 6px 6px; }
+  .bm-group:first-child { padding-top: 4px; }
 </style>
 </head>
 <body>
@@ -1214,6 +1255,10 @@
         <div class="scrub-label" id="scrubLabel"></div>
       </div>
       <button type="button" class="scrub-return" id="scrubReturn"></button>
+      <div class="pvbar" id="pvBar">
+        <div class="pvb-trk" id="pvbTrk"><div class="pvb-fill" id="pvbFill"></div><div class="pvb-marks" id="pvbMarks"></div><button type="button" class="pvb-lo" id="pvbLo" aria-label="Where you left off"><i></i></button><div class="pvb-knob" id="pvbKnob"></div><div class="pvb-bub" id="pvbBub"></div></div>
+        <div class="pvb-row"><span id="pvbPage"></span><span id="pvbChap"></span></div>
+      </div>
       <div class="bmap-shade" id="bmapShade"></div>
       <div class="bmap" id="bmap" aria-label="Book map"><div class="bmap-list" id="bmapList"></div></div>
       <div class="sel-bar actbar" id="selBar">
@@ -1835,12 +1880,23 @@
       els.chapterList.innerHTML = '<div class="empty-lib">No chapters found in this book.<br>Books added before chapter support: remove and re-add the EPUB to get its chapter list.</div>';
       return;
     }
-    const cur = chapterIndexAt(currentWord());
-    els.chapterList.innerHTML = currentChapters.map((c, i) => `
+    // where you are (in Page view, where you're looking can differ from where you left off)
+    const left = currentWord(), seeing = pageOpen() && window.TempoPvBar ? window.TempoPvBar.seen() : null;
+    const here = seeing !== null ? seeing : left;
+    const cur = chapterIndexAt(here);
+    const chName = wi => { const k = chapterIndexAt(wi); return k >= 0 ? ' · ' + escapeHtml(currentChapters[k].t) : ''; };
+    let card = '<div class="here-card"><div class="hr"><span class="lbl">You’re here</span><span class="v">p. ' + pageOf(here).toLocaleString() + chName(here) + '</span></div>';
+    if (Math.abs(here - left) > 250) card += '<button type="button" class="hr left" data-left="' + left + '"><span class="lbl">Left off</span><span class="v">p. ' + pageOf(left).toLocaleString() + chName(left) + '</span><span class="go">›</span></button>';
+    card += '</div>';
+    // highlights per chapter
+    const counts = new Array(currentChapters.length).fill(0);
+    if (currentBookId) liveBms(currentBookId).forEach(b => { const k = chapterIndexAt(b.word); if (k >= 0) counts[k]++; });
+    els.chapterList.innerHTML = card + currentChapters.map((c, i) => `
       <div class="ch-row${i === cur ? ' current' : i < cur ? ' done' : ''}" data-w="${c.w}">
         <span class="ch-num">${i + 1}</span>
         <span class="ch-title">${escapeHtml(c.t)}</span>
-        <span class="ch-pct">${words.length ? Math.round(c.w / words.length * 100) : 0}%</span>
+        ${counts[i] ? `<span class="ch-hl" aria-label="${counts[i]} highlight${counts[i] > 1 ? 's' : ''}"><i></i>${counts[i]}</span>` : ''}
+        <span class="ch-pct">p. ${pageOf(c.w).toLocaleString()}</span>
       </div>`).join('');
     const curEl = els.chapterList.querySelector('.current');
     if (curEl) requestAnimationFrame(() => curEl.scrollIntoView({ block: 'center' }));
@@ -1953,13 +2009,18 @@
       list.innerHTML = '<div class="empty-lib">No highlights yet.<br>Pause and tap words to select them, or tap “Highlight sentence”.<br>In Page view, tap a word to start.</div>';
       return;
     }
-    list.innerHTML = bms.map(b => `
+    let lastK = -2;
+    list.innerHTML = bms.map(b => {
+      const k = chapterIndexAt(b.word);
+      const head = currentChapters && currentChapters.length && k !== lastK ? '<div class="bm-group">' + (k >= 0 ? escapeHtml(currentChapters[k].t) : 'Before the first chapter') + '</div>' : '';
+      lastK = k;
+      return head + `
       <div class="bm-row" data-id="${b.id}">
         <div class="bm-top">
           <span class="bm-flag"></span>
           <div class="bm-body">
             <div class="bm-snip">“${escapeHtml(b.snippet)}”</div>
-            <div class="bm-meta">${b.chapter ? escapeHtml(b.chapter) + ' · ' : ''}${words.length ? Math.round(b.word / words.length * 100) : 0}% · ${new Date(b.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div>
+            <div class="bm-meta">p. ${pageOf(b.word).toLocaleString()} · ${new Date(b.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div>
           </div>
           <div class="bm-acts">
             <button data-act="note" aria-label="Note">${ICON.pencil}</button>
@@ -1967,7 +2028,7 @@
           </div>
         </div>
         ${b.note ? `<div class="postit-chip">${escapeHtml(b.note)}</div>` : ''}
-      </div>`).join('');
+      </div>`; }).join('');
   }
   document.getElementById('bmList').addEventListener('click', e => {
     const row = e.target.closest('.bm-row'); if (!row) return;
@@ -1975,6 +2036,7 @@
     if (act && act.dataset.act === 'del') { deleteBm(currentBookId, id); return; }
     if (act && act.dataset.act === 'note') { openNote(id); return; }
     const bm = liveBms(currentBookId).find(b => b.id === id); if (!bm) return;
+    if (pageOpen() && window.TempoPvBar) { els.chaptersOverlay.classList.remove('show'); window.TempoPvBar.jumpTo(bm.word); return; }
     jumpToWord(bm.word); canRewind = false; saveBookmark();
     els.chaptersOverlay.classList.remove('show');
     toast(bm.note ? bm.note.split('\n')[0].slice(0, 60) : 'Jumped to highlight');
@@ -2144,8 +2206,20 @@
     if (typeof scrubRender === 'function') scrubRender();
   }
   els.chapterList.addEventListener('click', e => {
+    const lb = e.target.closest('[data-left]');
+    if (lb) {                                               // back to where you left off
+      els.chaptersOverlay.classList.remove('show');
+      if (pageOpen() && window.TempoPvBar) window.TempoPvBar.jumpTo(+lb.dataset.left);
+      return;
+    }
     const row = e.target.closest('.ch-row');
     if (!row) return;
+    if (pageOpen() && window.TempoPvBar) {                  // in Page view a chapter is a peek: your place stays put
+      els.chaptersOverlay.classList.remove('show');
+      window.TempoPvBar.jumpTo(parseInt(row.dataset.w, 10));
+      toast(row.querySelector('.ch-title').textContent);
+      return;
+    }
     jumpToWord(parseInt(row.dataset.w, 10)); canRewind = false;
     saveBookmark();
     els.chaptersOverlay.classList.remove('show');
@@ -3237,10 +3311,16 @@
       'Swipe up again for <b>Page view</b>, down to tuck it away. The <b>light bulb</b> opens Ask.');
   }
   els.bookViewBtn.addEventListener('click', () => setTimeout(() => {
-    if (pageOpen()) tipOnce('rsvp_tip_page5', '<b>Tap a word</b> to go back to Tempo from there. <b>Press, hold and drag</b> to highlight (on a computer, just drag). ' +
-      'Tap a highlight to see its note. <b>Tap or slide right</b> on the side bar for a map of the book, then drag up or down in it to move through the book. The <b>light bulb</b> opens Ask.', true);
+    if (pageOpen()) tipOnce('rsvp_tip_page6', '<b>Tap a word</b> to go back to Tempo from there. <b>Press, hold and drag</b> to highlight (on a computer, just drag). ' +
+      'Tap a highlight to see its note. <b>Drag the bar</b> at the bottom to move through the book; the red arrow is where you left off. The <b>light bulb</b> opens Ask.', true);
   }, 400));
-  document.getElementById('pvTempoBtn').addEventListener('click', () => closePageView(true));
+  document.getElementById('pvTempoBtn').addEventListener('click', () => {
+    const ov = els.bookViewOverlay;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { closePageView(true); return; }
+    ov.style.transition = 'transform .28s cubic-bezier(.4,0,.6,1), opacity .28s ease';
+    ov.style.transform = 'translateY(55%)'; ov.style.opacity = '0';
+    setTimeout(() => { closePageView(true); ov.style.transition = 'none'; ov.style.transform = ''; ov.style.opacity = ''; requestAnimationFrame(() => { ov.style.transition = ''; }); }, 280);
+  });
   document.getElementById('pvLibBtn').addEventListener('click', () => { closePageView(false); els.libraryBtn.click(); });
   document.getElementById('pvContentsBtn').addEventListener('click', () => els.chaptersBtn.click());
   document.getElementById('pvSettingsBtn').addEventListener('click', () => openSettings());
@@ -3496,8 +3576,9 @@
   function pageCount() { return Math.max(1, Math.ceil(words.length / 250)); }
   var scrubState = { H: 0, ticks: [], marks: [], active: false, y: 0, hideT: null, home: null, homeY: null, homeEl: null };
   function scrubRender() {
+    if (window.TempoPvBar && pageOpen()) window.TempoPvBar.render();
     const rail = document.getElementById('scrub');
-    if (!rail || !pageOpen()) return;
+    if (!rail || !pageOpen() || !rail.clientHeight) return;
     const c = els.bookViewContent;
     rail.style.top = (c.offsetTop + 8) + 'px';
     const H = scrubState.H = rail.clientHeight, total = c.scrollHeight || 1;
@@ -3802,7 +3883,7 @@
       if (scrubState.back !== undefined && scrubState.back !== null && Math.abs(wi - scrubState.back) > 250) return;
       scrubState.back = wi;
     }
-    function backTarget() { return scrubState.back !== undefined && scrubState.back !== null ? scrubState.back : scrubState.home; }
+    function backTarget() { return scrubState.back !== undefined ? scrubState.back : null; }   // only after a jump
     function updateReturn() {
       const btn = document.getElementById('scrubReturn'), t = backTarget();
       if (!pageOpen() || t === null || t === undefined) { btn.classList.remove('show'); return; }
@@ -3818,6 +3899,118 @@
       pvScrolled = true; pvJump = true;
       document.getElementById('scrubReturn').classList.remove('show');
     });
+
+    // ---- The bottom bar (Page view) ----
+    // Same place as Tempo's progress bar. Quiet at rest: faint chapter ticks, gray highlight dots, and one red mark,
+    // the arrow for where you left off (tap it to go back). Drag anywhere along it: the dot moves with your finger
+    // (no jumping to where you touched), slow drags are fine-grained, and the marks under your thumb lift and the
+    // highlights there turn red, with the page and chapter in a bubble above your thumb.
+    var PvBar = (function () {
+      const bar = document.getElementById('pvBar'), trk = document.getElementById('pvbTrk'), marksBox = document.getElementById('pvbMarks');
+      const fill = document.getElementById('pvbFill'), knob = document.getElementById('pvbKnob'), lo = document.getElementById('pvbLo');
+      const bub = document.getElementById('pvbBub'), pageEl = document.getElementById('pvbPage'), chapEl = document.getElementById('pvbChap');
+      let ticks = [], dots = [], dragging = false, bubT = null, seenW = null;
+      const c = els.bookViewContent;
+      const range = () => Math.max(1, c.scrollHeight - c.clientHeight);
+      const fOf = (wi, all) => {                            // where a word sits along the bar, 0..1 (the top of the view)
+        const w = all[wi]; if (!w || +w.dataset.wi !== wi) return null;
+        const p = w.parentElement; return p ? Math.max(0, Math.min(1, p.offsetTop / range())) : null;
+      };
+      function render() {
+        if (!pageOpen()) return;
+        const all = c.getElementsByClassName('bv-word');
+        let html = ''; ticks = []; dots = [];
+        (currentChapters || []).forEach(ch => { const f = fOf(ch.w, all); if (f === null) return; ticks.push({ f }); html += '<i class="pvb-tk" style="left:' + (f * 100).toFixed(2) + '%"></i>'; });
+        if (currentBookId) liveBms(currentBookId).forEach(b => { const f = fOf(b.word, all); if (f === null) return; dots.push({ f }); html += '<i class="pvb-dot' + (b.note ? ' nt' : '') + '" style="left:' + (f * 100).toFixed(2) + '%"></i>'; });
+        marksBox.innerHTML = html;
+        marksBox.querySelectorAll('.pvb-tk').forEach((el, k) => ticks[k].el = el);
+        marksBox.querySelectorAll('.pvb-dot').forEach((el, k) => dots[k].el = el);
+        const home = words.length ? currentWord() : null, hf = home !== null ? fOf(home, all) : null;
+        lo.style.display = hf === null ? 'none' : '';
+        if (hf !== null) { lo.style.left = (hf * 100).toFixed(2) + '%'; lo.dataset.w = home; lo.setAttribute('aria-label', 'Where you left off, page ' + pageOf(home)); }
+        sync();
+      }
+      function sync() {
+        const f = Math.max(0, Math.min(1, c.scrollTop / range()));
+        fill.style.width = (f * 100) + '%'; knob.style.left = (f * 100) + '%';
+        let wi = wordAtPageTop();
+        if (wi === null && dragging && st) wi = Math.round(st.f * Math.max(0, words.length - 1));   // mid-drag, before the text there has drawn: close enough
+        else if (wi !== null) seenW = wi;
+        if (wi !== null) {
+          pageEl.textContent = 'Page ' + pageOf(wi).toLocaleString() + ' of ' + pageCount().toLocaleString();
+          const k = chapterIndexAt(wi); chapEl.textContent = k >= 0 ? currentChapters[k].t : '';
+          document.getElementById('pvChap').textContent = k >= 0 ? currentChapters[k].t : '';   // the header follows what you're looking at
+          if (dragging) bub.innerHTML = 'p. ' + pageOf(wi).toLocaleString() + ' of ' + pageCount().toLocaleString() + (k >= 0 ? '<small>' + escapeHtml(currentChapters[k].t) + '</small>' : '');
+        }
+        if (dragging && st) { bub.style.left = (st.f * 100) + '%'; fill.style.width = (st.f * 100) + '%'; knob.style.left = (st.f * 100) + '%'; }
+        return f;
+      }
+      function wave(f) {                                    // f = null: everything back to quiet
+        const W = trk.clientWidth || 1, S = 22;
+        ticks.forEach(t => { const g = f === null ? 0 : Math.exp(-(((t.f - f) * W) ** 2) / (2 * S * S)); t.el.style.transform = g > .02 ? 'translateX(-50%) scaleY(' + (1 + g * 1.6).toFixed(2) + ')' : ''; t.el.style.opacity = g > .02 ? (.22 + .6 * g).toFixed(2) : ''; });
+        dots.forEach(d => { const g = f === null ? 0 : Math.exp(-(((d.f - f) * W) ** 2) / (2 * S * S)); d.el.style.transform = g > .02 ? 'translateX(-50%) translateY(' + (-g * 5).toFixed(1) + 'px) scale(' + (1 + g * .9).toFixed(2) + ')' : ''; d.el.classList.toggle('hot', g > .15); });
+      }
+      // dragging
+      let st = null, vS = 0, labT = 0;
+      bar.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        st = { onLo: !!e.target.closest('#pvbLo'), x: e.clientX, y: e.clientY, id: e.pointerId, lx: e.clientX, lt: performance.now(), f: Math.max(0, Math.min(1, c.scrollTop / range())), on: false };
+        try { bar.setPointerCapture(e.pointerId); } catch (x) {}
+      });
+      bar.addEventListener('pointermove', e => {
+        if (!st) return;
+        if (!st.on) {
+          if (Math.abs(e.clientX - st.x) < 6) return;       // a tap or a little wobble does nothing
+          st.on = true; dragging = true; vS = 0; markBack();
+          bar.classList.add('drag'); clearTimeout(bubT); bub.classList.add('show');
+          st.lx = e.clientX; st.lt = performance.now();
+        }
+        const now = performance.now(), dt = Math.max(1, now - st.lt), dx = e.clientX - st.lx;
+        vS = vS * .7 + (Math.abs(dx) / dt) * .3;
+        const gain = Math.max(0.35, Math.min(1.5, 0.35 + vS * 1.1));   // slow = fine, normal ≈ your finger, fast a bit more
+        st.f = Math.max(0, Math.min(1, st.f + dx / (trk.clientWidth || 1) * gain));
+        st.lx = e.clientX; st.lt = now;
+        c.scrollTop = st.f * range();
+        pvScrolled = true; pvJump = true;                   // a jump, not reading: your place stays put
+        fill.style.width = (st.f * 100) + '%'; knob.style.left = (st.f * 100) + '%'; bub.style.left = (st.f * 100) + '%';
+        wave(st.f);
+        if (!labT) labT = requestAnimationFrame(() => requestAnimationFrame(() => { labT = 0; if (dragging) sync(); }));   // page + chapter once the text there has drawn
+      });
+      const end = () => {
+        if (!st) return;
+        const was = st.on, onLo = st.onLo; st = null;
+        if (!was) { if (onLo) goLeftOff(); return; }       // a tap: only the left-off arrow does anything
+        dragging = false; bar.classList.remove('drag'); wave(null);
+        bubT = setTimeout(() => bub.classList.remove('show'), 650);
+        setTimeout(() => { updateReturn(); sync(); }, 80);
+      };
+      bar.addEventListener('pointerup', end);
+      bar.addEventListener('pointercancel', end);
+      bar.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+      // the red arrow: back to where you left off
+      lo.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); if (e.detail === 0) goLeftOff(); });   // keyboard
+      function goLeftOff() {
+        const wi = +lo.dataset.w; if (isNaN(wi)) return;
+        markBack();
+        const w = c.getElementsByClassName('bv-word')[wi];
+        if (w) w.scrollIntoView({ block: 'start' });
+        pvScrolled = true; pvJump = true;
+        bub.innerHTML = 'Where you left off · p. ' + pageOf(wi).toLocaleString();
+        bub.style.left = lo.style.left; bub.classList.add('show', 'lo');
+        clearTimeout(bubT); bubT = setTimeout(() => bub.classList.remove('show', 'lo'), 1400);
+        setTimeout(() => { updateReturn(); sync(); }, 120);
+      }
+      let raf2 = 0;
+      c.addEventListener('scroll', () => { if (raf2) return; raf2 = requestAnimationFrame(() => { raf2 = 0; if (!dragging) sync(); }); }, { passive: true });
+      return { render, sync, markBack, seen: () => seenW, jumpTo(wi) {             // used by Contents: a peek, so your place stays put
+        markBack();
+        const w = c.getElementsByClassName('bv-word')[wi];
+        if (w) w.scrollIntoView({ block: 'start' });
+        pvScrolled = true; pvJump = true;
+        setTimeout(() => { updateReturn(); sync(); }, 150);
+      } };
+    })();
+    window.TempoPvBar = PvBar;
     window.addEventListener('resize', () => { if (pageOpen()) setTimeout(scrubRender, 100); });
     els.bookViewBtn.addEventListener('click', () => { scrubState.back = null; scrubState.home = words.length ? currentWord() : null; document.getElementById('pvPage').textContent = words.length ? 'p. ' + pageOf(currentWord()).toLocaleString() : ''; document.getElementById('scrubReturn').classList.remove('show'); setTimeout(scrubRender, 80); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (pageOpen()) scrubRender(); });
