@@ -980,7 +980,7 @@
   #bookViewOverlay .sheet.tall > .scrub-return { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); background: var(--bg); color: var(--text);
     border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0,0,0,.1); font-weight: 500; }
   #bookViewOverlay .sheet.tall > .pvbar { position: absolute; left: 0; right: 0; bottom: 0; width: auto; max-width: none; margin: 0; z-index: 5;
-    padding: 34px 26px calc(16px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--bg) 62%, color-mix(in srgb, var(--bg) 0%, transparent));
+    padding: 34px 24px calc(16px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--bg) 62%, color-mix(in srgb, var(--bg) 0%, transparent));
     touch-action: none; -webkit-user-select: none; user-select: none; cursor: grab; }
   .pvb-trk { position: relative; height: 3px; border-radius: 2px; background: var(--border); margin: 12px 0 11px; }
   .pvbar::before { content: ''; position: absolute; left: 0; right: 0; top: 14px; height: 50px; }   /* a thumb-sized grab area */
@@ -1014,6 +1014,15 @@
   .ch-hl i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
   .bm-group { font: 600 10.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 16px 6px 6px; }
   .bm-group:first-child { padding-top: 4px; }
+
+  /* v50: Tempo's bar matches Page view's exactly */
+  .bottom .progress-wrap { height: 3px; border-radius: 2px; background: var(--border); margin: 10px 0 0; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+  .bottom .progress-wrap::before { content: ''; position: absolute; left: -12px; right: -12px; top: -20px; height: 44px; }
+  .bottom .progress-bar { height: 3px; margin: 0; border-radius: 2px; background: var(--text); opacity: .7; }
+  .bottom .progress-wrap .ch-tick { display: none; }
+  .bottom .stats { margin-top: 11px; }
+  .progress-wrap.drag .pvb-knob { width: 20px; height: 20px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--text) 10%, transparent); }
+  .progress-wrap .pvb-lo { pointer-events: none; }
 </style>
 </head>
 <body>
@@ -1080,7 +1089,7 @@
       <div class="wp-row"><button type="button" class="wp-btn" data-d="-1" aria-label="Slower"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><div class="wp-val"><span id="wpmPopVal">250</span><small>words per minute</small></div><button type="button" class="wp-btn" data-d="1" aria-label="Faster"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div>
       <input type="range" id="wpmPopRange" min="100" max="900" step="10" value="250" aria-label="Reading speed">
     </div>
-    <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+    <div class="progress-wrap" id="tBar"><div class="progress-bar" id="progressBar"></div><div class="pvb-marks" id="tbMarks"></div><span class="pvb-lo" id="tbLo" aria-hidden="true"><i></i></span><div class="pvb-knob" id="tbKnob"></div><div class="pvb-bub" id="tbBub"></div></div>
     <div class="stats">
       <span id="wordCount">0 / 0</span>
       <button type="button" class="wpm-quick" id="wpmQuick" aria-label="Change speed" aria-expanded="false"><span id="wpmBadge">350 wpm</span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -1745,6 +1754,7 @@
     document.getElementById('pvChap').textContent = t;
   }
   function drawChapterTicks() {
+    if (window.TempoTBar) { window.TempoTBar.render(); return; }
     const wrap = document.querySelector('.progress-wrap');
     wrap.querySelectorAll('.ch-tick').forEach(x => x.remove());
     if (!currentChapters || !words.length || currentChapters.length > 60) return;
@@ -1759,6 +1769,7 @@
     els.wordCount.textContent = words.length ? 'Page ' + pageOf(currentWord()).toLocaleString() + ' of ' + pageCount().toLocaleString() : '';
     const pct = chunks.length ? (idx / chunks.length) * 100 : 0;
     els.progressBar.style.width = pct + '%';
+    if (window.TempoTBar) window.TempoTBar.place(pct, !playing);
     const wpm = parseInt(els.wpm.value, 10);
     const remaining = words.length - (chunks[idx] ? chunks[idx].startWord : words.length);
     const totalSeconds = Math.max(0, Math.round((remaining / wpm) * 60));
@@ -3570,6 +3581,86 @@
     } catch (e) { console.warn(e); toast('Couldn’t read the saved EPUB for this book. Remove it and add the EPUB again to rescan.', true); }
   });
 
+
+
+  // ---- Tempo's bar: the same bar as Page view, so the two modes feel like one book ----
+  // Faint chapter ticks, gray highlight dots, the red arrow at your place. Drag it to move through the book
+  // (the dot follows your finger, slow = fine), with the page + chapter above your thumb; let go and Tempo
+  // picks up from the start of that sentence, with an Undo to go back.
+  var TBar = (function () {
+    const wrap = document.getElementById('tBar'), marks = document.getElementById('tbMarks'), knob = document.getElementById('tbKnob');
+    const lo = document.getElementById('tbLo'), bub = document.getElementById('tbBub');
+    let ticks = [], dots = [], sig = '', st = null, vS = 0, bubT = null;
+    function render() {
+      if (!words.length) { marks.innerHTML = ''; ticks = []; dots = []; sig = ''; return; }
+      const bms = currentBookId ? liveBms(currentBookId) : [], n = Math.max(1, words.length);
+      const sg = (currentChapters || []).length + ':' + bms.map(b => b.word + (b.note ? 'n' : '')).join(',') + ':' + n;
+      if (sg === sig) return; sig = sg;
+      let html = ''; ticks = []; dots = [];
+      (currentChapters || []).forEach(c => { if (!c.w) return; const f = c.w / n; ticks.push({ f }); html += '<i class="pvb-tk" style="left:' + (f * 100).toFixed(2) + '%"></i>'; });
+      bms.forEach(b => { const f = b.word / n; dots.push({ f }); html += '<i class="pvb-dot' + (b.note ? ' nt' : '') + '" style="left:' + (f * 100).toFixed(2) + '%"></i>'; });
+      marks.innerHTML = html;
+      marks.querySelectorAll('.pvb-tk').forEach((el, k) => ticks[k].el = el);
+      marks.querySelectorAll('.pvb-dot').forEach((el, k) => dots[k].el = el);
+    }
+    function place(pct, refresh) {
+      if (st && st.on) return;
+      if (refresh) render();
+      knob.style.left = pct + '%'; lo.style.left = pct + '%';
+      knob.style.display = lo.style.display = words.length ? '' : 'none';
+    }
+    function wave(f) {
+      const W = wrap.clientWidth || 1, S = 22;
+      ticks.forEach(t => { const g = f === null ? 0 : Math.exp(-(((t.f - f) * W) ** 2) / (2 * S * S)); t.el.style.transform = g > .02 ? 'translateX(-50%) scaleY(' + (1 + g * 1.6).toFixed(2) + ')' : ''; t.el.style.opacity = g > .02 ? (.22 + .6 * g).toFixed(2) : ''; });
+      dots.forEach(d => { const g = f === null ? 0 : Math.exp(-(((d.f - f) * W) ** 2) / (2 * S * S)); d.el.style.transform = g > .02 ? 'translateX(-50%) translateY(' + (-g * 5).toFixed(1) + 'px) scale(' + (1 + g * .9).toFixed(2) + ')' : ''; d.el.classList.toggle('hot', g > .15); });
+    }
+    function show(f) {
+      const wi = Math.round(f * Math.max(0, words.length - 1)), k = chapterIndexAt(wi);
+      bub.innerHTML = 'p. ' + pageOf(wi).toLocaleString() + ' of ' + pageCount().toLocaleString() + (k >= 0 ? '<small>' + escapeHtml(currentChapters[k].t) + '</small>' : '');
+      bub.style.left = (f * 100) + '%'; knob.style.left = (f * 100) + '%'; els.progressBar.style.width = (f * 100) + '%';
+      els.wordCount.textContent = 'Page ' + pageOf(wi).toLocaleString() + ' of ' + pageCount().toLocaleString();
+      return wi;
+    }
+    wrap.addEventListener('pointerdown', e => {
+      if (!words.length) return;
+      e.preventDefault();
+      st = { x: e.clientX, lx: e.clientX, lt: performance.now(), f: chunks.length ? idx / chunks.length : 0, on: false, from: currentWord() };
+      try { wrap.setPointerCapture(e.pointerId); } catch (x) {}
+    });
+    wrap.addEventListener('pointermove', e => {
+      if (!st) return;
+      if (!st.on) {
+        if (Math.abs(e.clientX - st.x) < 6) return;         // a tap or a wobble does nothing
+        st.on = true; vS = 0;
+        if (playing) stop();
+        wrap.classList.add('drag'); clearTimeout(bubT); bub.classList.add('show');
+        st.lx = e.clientX; st.lt = performance.now();
+      }
+      const now = performance.now(), dt = Math.max(1, now - st.lt), dx = e.clientX - st.lx;
+      vS = vS * .7 + (Math.abs(dx) / dt) * .3;
+      const gain = Math.max(0.35, Math.min(1.5, 0.35 + vS * 1.1));
+      st.f = Math.max(0, Math.min(1, st.f + dx / (wrap.clientWidth || 1) * gain));
+      st.lx = e.clientX; st.lt = now;
+      show(st.f); wave(st.f);
+    });
+    const end = () => {
+      if (!st) return;
+      const s0 = st; st = null;
+      if (!s0.on) return;
+      wrap.classList.remove('drag'); wave(null);
+      bubT = setTimeout(() => bub.classList.remove('show'), 500);
+      const wi = sentenceStart(Math.round(s0.f * Math.max(0, words.length - 1)));
+      if (Math.abs(wi - s0.from) < 3) { updateStats(); return; }
+      jumpToWord(wi); canRewind = false; saveBookmark(); updateStats();
+      const from = s0.from;
+      toastAction('Moved to page ' + pageOf(wi).toLocaleString(), 'Back to page ' + pageOf(from).toLocaleString(), () => { jumpToWord(from); canRewind = false; saveBookmark(); updateStats(); });
+    };
+    wrap.addEventListener('pointerup', end);
+    wrap.addEventListener('pointercancel', end);
+    wrap.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+    return { render, place };
+  })();
+  window.TempoTBar = TBar;
 
   // ======================= PAGE VIEW SCRUBBER =======================
   function pageOf(w) { return Math.floor(Math.max(0, w) / 250) + 1; }
